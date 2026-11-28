@@ -98,13 +98,15 @@ export class RobotCharacter {
     this.jetpack.tick(deltaSeconds);
   }
 
-  /** A new robot at `location`: full fuel, Jump Jet and dash inactive,
-   * the Blueprint's gravity scale. */
-  respawn(location: Vec3): void {
+  /** A new robot at `location` facing `yaw` (UE degrees): full fuel, Jump
+   * Jet and dash inactive, the Blueprint's gravity scale. The mesh pose
+   * starts aligned with the capsule. */
+  respawn(location: Vec3, yaw = 0): void {
     this.dash.reset();
     this.jetpack.reset();
     this.fuel.reset();
     this.movement.teleport(location);
+    this.movement.setYaw(yaw);
     this.meshPose?.reset();
   }
 

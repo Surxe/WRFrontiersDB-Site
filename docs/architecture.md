@@ -112,20 +112,23 @@ Two layers:
   `params.ts`. The maps ride in the Pages artifact with the data repo; the
   build action fails above 1000 MB (the cap is 1 GB) and warns above 900.
 
-## Movement simulator (prototype)
+## Movement simulator (MVP)
 
-Drive a capsule around a map the way War Robots: Frontiers moves a robot.
+Drive a robot around a map the way War Robots: Frontiers moves it.
 Planning lives outside the repo for now
-(`/srv/dev/scratch/wrf-movement-sim/`); this is the prototype stage:
-Spectrum (`CrashSite`), Loki's legs, stock UE movement plus exported tuning.
+(`/srv/dev/scratch/wrf-movement-sim/`); this is the MVP stage: the 38
+two-legged chassis on every map, UE movement plus WRF's rules plus
+exported tuning, every value not established listed as a known gap.
 
 - **Try it:** `/maps?map=CrashSite&drive=1` (query param only; no button;
   any map and mode). Click Fly (or F) to capture the mouse; WASD, mouse
-  look, 1-6 speed tier, T respawn, B hitboxes, H details. Optional `tier=`,
-  `hz=`, `capsule=radius,halfHeight` override the labelled placeholders,
-  `lighting=<part id>` picks the lighting variant whose collision loads and
-  `hitboxes=1` draws the hitboxes from the start
-  (`map_viewer/drive/options.ts`).
+  look, Space jump (hold to fly), Left Shift dash, T respawn, N next spawn,
+  1-6 speed tier, B hitboxes, H details and known gaps. Options
+  (`map_viewer/drive/options.ts`): `chassis=<name or id>` (default Loki),
+  `level=` (default the highest), `lighting=<part id>`, `spawn=<n>`,
+  `boundary=1` (draw the boundary walls), `hitboxes=1`; experiments
+  `tier=`, `hz=`, `capsule=radius,halfHeight`. An unknown or malformed
+  value fails visibly.
 - **`src/scripts/movement/`: the simulation, plain TypeScript.** No
   three.js, no DOM, nothing from the viewers or `robot/`; ESLint
   (`no-restricted-imports`, `no-restricted-globals`) enforces it, and the
@@ -171,12 +174,21 @@ Spectrum (`CrashSite`), Loki's legs, stock UE movement plus exported tuning.
   steps the session each frame, draws a capsule wireframe, the chassis
   model posed by the session's mesh pose with its hitboxes (the robot
   pages' `hitboxPrimitives`, damage surfaces only) behind a toggle, a
-  follow camera and debug overlay. `MapViewer` loads it on demand. Maps without a spawn
-  pin (the firing range) start at the playable box's centre
-  (`movement/start_point.ts`, labelled as a stand-in).
-- **Measuring:** `npm run bench:drive` drives a scripted route headless and
-  prints build time, memory and collision time per step
-  (`scripts/movement/bench.ts`; software WebGL, so not frame rates).
+  follow camera, the HUD (speed, fuel gauge, spawn; `hud.ts`), optional
+  boundary walls (`boundary_mesh.ts`) and the debug overlay with the known
+  gaps (`movement/known_gaps.ts`, built from the values' provenance and
+  each layer's list). It asks for frames only while the mouse is captured
+  or the robot is still moving. `MapViewer` loads it on demand. The
+  chassis list is the data's two-legged chassis minus Kernel
+  (`movement/data/chassis_list.ts`). Spawns are the mode's spawn pins,
+  facing their yaw; maps without one (the firing range) start at the
+  playable box's centre (`movement/start_point.ts`, labelled as a
+  stand-in).
+- **Measuring:** `npm run bench:drive -- --map <Map>` drives a scripted
+  route headless and prints build time, memory and collision time per step
+  (`scripts/movement/bench.ts`; software WebGL, so not frame rates); it
+  exits non-zero on a load or page error or a fall out of the world, so it
+  doubles as the browser smoke run per map.
   `npm run bench:collision -- --map <Map>|all [--containment]` does the
   same in Node without a browser (`scripts/movement/bench_collision.ts`).
 - **Tests:** `tests/movement/`: the exact layer per shape against a float64
@@ -184,7 +196,11 @@ Spectrum (`CrashSite`), Loki's legs, stock UE movement plus exported tuning.
   reference traces (`reference/traces/`, imported with
   `scripts/movement/import_traces.ts`) replayed under the tolerance
   classes; every map's export loads and a capsule lands on it (skipped
-  when the data has no collision export).
+  when the data has no collision export). `chassis_all.ts` loads and
+  drives each of the 38 chassis (model, pivot, hitboxes, every level);
+  `drive_maps.ts` is a 10 s smoke run per map with every spawn pin;
+  `drive_all.heavy.ts` (`npm run vitest:heavy`) drives every chassis on
+  every map.
 
 Mount-correction constants live in `src/utils/constants.ts`; see the
 `model-correction` skill and `docs/weapon_mount_findings.md`.

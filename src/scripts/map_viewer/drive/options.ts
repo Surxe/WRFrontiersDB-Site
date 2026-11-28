@@ -1,33 +1,44 @@
 /**
- * Drive mode's settings, read from the /maps URL (drive mode is a
- * prototype, reached only by query param):
+ * Drive mode's settings, read from the /maps URL (drive mode is reached
+ * only by query param). The map and game mode are the viewer's own `map=`
+ * and `mode=` (params.ts); drive mode fails visibly on unknown ones.
  *
  *   drive     1 turns it on.
- *   level     the chassis module's upgrade level. Default: its highest
- *             (Ethan's decision; 13 for Loki's legs).
+ *   chassis   the chassis to drive: a short name (Loki) or a chassis id
+ *             (BP_Module_Loki_Chassis.0), one of the 38 two-legged chassis
+ *             (movement/data/chassis_list.ts). Default: Loki.
+ *   level     the chassis module's upgrade level, 1 to its highest.
+ *             Default: its highest (Ethan's decision; 13 for Loki's legs).
+ *   lighting  the lighting variant part whose collision to load (e.g.
+ *             CrashSite_Sunset_Light). The game picks one per match; the
+ *             default is the heaviest weight.
+ *   spawn     which of the mode's spawn pins to start at, 1 to their count
+ *             (N steps through them live). Default: 1 (team 0 first).
+ *   boundary  1 draws the map's boundary walls (the invisible collision
+ *             flagged `boundary`).
+ *   hitboxes  1 draws the robot's hitboxes (its damage surfaces, not what
+ *             stops it) from the start; key B toggles them live.
  *   tier      use this one speed tier instead of the game's blend by
  *             Mobility (an experiment; keys 1-6 and 0 do the same live).
  *   hz        a fixed simulation rate instead of one update per frame (the
  *             game's way); an experiment.
  *   capsule   radius,halfHeight in cm instead of the game's 600,700.
- *   lighting  the lighting variant part whose collision to load (e.g.
- *             CrashSite_Sunset_Light). The game picks one per match; the
- *             default is the heaviest weight.
- *   hitboxes  1 draws the robot's hitboxes (its damage surfaces, not what
- *             stops it) from the start; key B toggles them live.
  *
- * Without the last three, every value is the game's as far as the
- * reverse-engineering findings and the exported data establish it (the
- * pawn's movement defaults and the map's physics: movement/world_setup.ts). The chassis is the
- * prototype's, Loki's legs.
+ * A malformed value throws (readDriveOptions); values the data decides
+ * (chassis, level, lighting, spawn) are checked once the data is loaded.
+ * Without tier, hz and capsule every value is the game's as far as the
+ * reverse-engineering findings and the exported data establish it.
  */
 import type { Capsule } from '../../movement/collision/world';
 import type { ValueProvenance } from '../../movement/placeholders';
 import { ROBOT_CAPSULE } from '../../movement/rules/tuned_movement';
 
-export const PROTOTYPE_CHASSIS = 'BP_Module_Loki_Chassis.0';
+/** The chassis without `chassis=` (the prototype's). */
+export const DEFAULT_CHASSIS = 'BP_Module_Loki_Chassis.0';
 
 export interface DriveOptions {
+  /** As given (resolved against the data by drive mode); null: Loki. */
+  chassis: string | null;
   level: number | null;
   tierOverride: number | null;
   /** Fixed rate, Hz; null for one update per frame. */
@@ -35,40 +46,87 @@ export interface DriveOptions {
   capsule: Capsule;
   /** Lighting variant part id; null for the heaviest weight. */
   lighting: string | null;
+  /** Spawn pin, 1-based; null for the first. */
+  spawn: number | null;
   /** Draw the robot's hitboxes from the start. */
   hitboxes: boolean;
+  /** Draw the boundary walls. */
+  boundary: boolean;
 }
 
 export function isDriveRequested(params: URLSearchParams): boolean {
   return params.get('drive') === '1';
 }
 
-function positiveNumber(raw: string | null): number | null {
-  if (raw === null || raw.trim() === '') return null;
-  const value = Number(raw);
-  return Number.isFinite(value) && value > 0 ? value : null;
+/** A param's value, or null when absent or empty. */
+function raw(params: URLSearchParams, name: string): string | null {
+  const value = params.get(name);
+  return value === null || value.trim() === '' ? null : value.trim();
 }
 
-function wholeNumber(raw: string | null): number | null {
-  return raw !== null && /^\d+$/.test(raw) ? Number(raw) : null;
+function bad(name: string, value: string, want: string): Error {
+  return new Error(`${name}=${value}: ${want}`);
 }
 
+function positiveNumber(params: URLSearchParams, name: string): number | null {
+  const value = raw(params, name);
+  if (value === null) return null;
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0)
+    throw bad(name, value, 'expected a positive number');
+  return n;
+}
+
+function wholeNumber(
+  params: URLSearchParams,
+  name: string,
+  min: number
+): number | null {
+  const value = raw(params, name);
+  if (value === null) return null;
+  if (!/^\d+$/.test(value) || Number(value) < min)
+    throw bad(name, value, `expected a whole number from ${min}`);
+  return Number(value);
+}
+
+function flag(params: URLSearchParams, name: string): boolean {
+  const value = raw(params, name);
+  if (value === null || value === '0') return false;
+  if (value === '1') return true;
+  throw bad(name, value, 'expected 0 or 1');
+}
+
+function capsuleOption(params: URLSearchParams): Capsule {
+  const value = raw(params, 'capsule');
+  if (value === null) return { ...ROBOT_CAPSULE };
+  const parts = value.split(',').map(Number);
+  const [radius, halfHeight] = parts;
+  if (
+    parts.length !== 2 ||
+    !(radius > 0) ||
+    !(halfHeight > 0) ||
+    halfHeight < radius
+  )
+    throw bad(
+      'capsule',
+      value,
+      'expected radius,halfHeight with halfHeight >= radius'
+    );
+  return { radius, halfHeight };
+}
+
+/** The options a /maps query asks for; throws on a malformed value. */
 export function readDriveOptions(params: URLSearchParams): DriveOptions {
-  const [radius, halfHeight] = (params.get('capsule') ?? '')
-    .split(',')
-    .map(positiveNumber);
-  const capsule =
-    radius && halfHeight && halfHeight >= radius
-      ? { radius, halfHeight }
-      : { ...ROBOT_CAPSULE };
-  const level = wholeNumber(params.get('level'));
   return {
-    level: level !== null && level > 0 ? level : null,
-    tierOverride: wholeNumber(params.get('tier')),
-    hz: positiveNumber(params.get('hz')),
-    capsule,
-    lighting: params.get('lighting') || null,
-    hitboxes: params.get('hitboxes') === '1',
+    chassis: raw(params, 'chassis'),
+    level: wholeNumber(params, 'level', 1),
+    tierOverride: wholeNumber(params, 'tier', 0),
+    hz: positiveNumber(params, 'hz'),
+    capsule: capsuleOption(params),
+    lighting: raw(params, 'lighting'),
+    spawn: wholeNumber(params, 'spawn', 1),
+    hitboxes: flag(params, 'hitboxes'),
+    boundary: flag(params, 'boundary'),
   };
 }
 
