@@ -43,6 +43,8 @@ export interface InputCallbacks {
   onRespawn(): void;
   /** H: show or hide the overlay's details. */
   onToggleDetails(): void;
+  /** B: draw or hide the robot's hitboxes (damage surfaces). */
+  onToggleHitboxes(): void;
 }
 
 export class KeyboardMouseInput {
@@ -133,6 +135,9 @@ export class KeyboardMouseInput {
     } else if (code === 'KeyH') {
       event.preventDefault();
       this.callbacks.onToggleDetails();
+    } else if (code === 'KeyB') {
+      event.preventDefault();
+      this.callbacks.onToggleHitboxes();
     }
   }
 

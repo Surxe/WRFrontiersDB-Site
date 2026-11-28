@@ -31,7 +31,7 @@ import {
   UNAPPLIED,
   type TuningInput,
 } from './rules/tuned_movement';
-import { RobotCharacter } from './rules/robot_character';
+import { RobotCharacter, type MeshPoseSetup } from './rules/robot_character';
 import type { JetpackData } from './data/jump_ability';
 import type { UnappliedField, ValueProvenance } from './placeholders';
 
@@ -63,6 +63,8 @@ export interface SessionOptions {
   killZ: number;
   /** Labelled values the caller chose (overrides, placeholders). */
   values: readonly ValueProvenance[];
+  /** The visible mesh's pose inputs; null or absent: no model posed. */
+  meshPose?: MeshPoseSetup | null;
 }
 
 export interface FrameStats {
@@ -123,7 +125,8 @@ export class MovementSession {
       options.fuel,
       this.jetpack,
       this.dash,
-      this.chassisLevel.fuelCapacity
+      this.chassisLevel.fuelCapacity,
+      options.meshPose ?? null
     );
     this.robot.respawn(options.spawn);
     this.loop =
@@ -175,7 +178,9 @@ export class MovementSession {
   /** Simulate `frameSeconds` with this frame's input. */
   update(frameSeconds: number, input: InputState): FrameStats {
     const began = performance.now();
-    const direction = inputVector(input);
+    // The input handler runs before the movement tick: the mode it sees is
+    // the one the last update left (falling: the view's pitch counts).
+    const direction = inputVector(input, this.movement.isFalling());
     const abilities = {
       jump: input.jump,
       dash: input.dash,

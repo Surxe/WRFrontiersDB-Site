@@ -22,6 +22,15 @@ import { Jetpack } from './abilities/jetpack';
 import { DashAbility } from './abilities/dash';
 import { GameplayResource } from './fuel';
 import type { TunedCharacterMovement } from './tuned_movement';
+import { MeshPose } from './mesh_pose/mesh_pose';
+import type { ChassisAnimSettings } from '../data/chassis_anim';
+
+/** What the mesh pose needs (display only): the chassis animation values
+ * and the model's `Pelvis` pivot. */
+export interface MeshPoseSetup {
+  settings: ChassisAnimSettings;
+  pivot: Vec3;
+}
 
 export interface AbilityInput {
   /** The jump input is held (the Jump Jet's activation-held flag). */
@@ -36,6 +45,8 @@ export class RobotCharacter {
   readonly fuel: GameplayResource;
   readonly jetpack: Jetpack;
   readonly dash: DashAbility;
+  /** The visible mesh's pose (null: no model to pose). */
+  readonly meshPose: MeshPose | null;
 
   constructor(
     readonly movement: TunedCharacterMovement,
@@ -44,7 +55,8 @@ export class RobotCharacter {
     dash: DashData,
     /** The chassis's FuelCapacity at its level, shown next to the maximum
      * applied (D21); null when the data has none. */
-    private readonly chassisFuelCapacity: number | null = null
+    private readonly chassisFuelCapacity: number | null = null,
+    meshPose: MeshPoseSetup | null = null
   ) {
     this.fuel = new GameplayResource(
       fuelDefaults.MaxValue,
@@ -53,16 +65,30 @@ export class RobotCharacter {
     this.jetpack = new Jetpack(movement, this.fuel, jetpack);
     this.dash = new DashAbility(movement, this.fuel, dash);
     movement.onMovementUpdated = (dt) => this.characterMovementUpdated(dt);
+    this.meshPose = meshPose
+      ? new MeshPose(movement, meshPose.settings, meshPose.pivot)
+      : null;
+    const pose = this.meshPose;
+    if (pose) {
+      movement.onPhysicsRotation = (dt) => pose.afterRotation(dt);
+      this.jetpack.onJumpStarted = () => pose.jumpStarted();
+    }
   }
 
   /** One movement update: the abilities read the input first (the
    * activation request), then the CMC moves and, at its end, calls
-   * `characterMovementUpdated`. */
+   * `characterMovementUpdated`. The mesh pose's reaction runs before the
+   * movement tick and its sway and location after it (the movement tick
+   * `0x1455a69b0`); its rotation runs inside, from the PhysicsRotation
+   * hook. */
   update(deltaSeconds: number, inputVector: Vec3, input: AbilityInput): void {
     this.jetpack.activationHeld = input.jump;
     this.dash.setInput(input.dash);
     this.dash.aim = input.aim;
+    const dt = Math.fround(deltaSeconds);
+    this.meshPose?.beforeMovement(dt);
     this.movement.performMovement(deltaSeconds, inputVector);
+    this.meshPose?.afterMovement(dt);
   }
 
   /** `ASCharacter::CharacterMovementUpdated` (`0x14557a060`). */
@@ -79,6 +105,7 @@ export class RobotCharacter {
     this.jetpack.reset();
     this.fuel.reset();
     this.movement.teleport(location);
+    this.meshPose?.reset();
   }
 
   provenance(): ValueProvenance[] {
@@ -92,6 +119,7 @@ export class RobotCharacter {
         : '';
     const capacity = this.chassisFuelCapacity;
     return [
+      ...(this.meshPose?.provenance() ?? []),
       {
         name: 'Jump Jet',
         value: `${j.state}${j.state === 'jump' ? ` (${j.jumpTimeRemaining.toFixed(2)} s left)` : ''}; Jump ${d.jumpTime} s at ${d.jetpackJumpAccelerationForce / s.mass} cm/s2, cost ${d.jumpFuelCost}; Fly from fuel ${d.fuelCostToStartAirborne}, ${d.fuelUsagePerSecond}/s`,
