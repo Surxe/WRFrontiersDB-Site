@@ -9,7 +9,9 @@
  *                          [--seconds 60] [--query tier=0&hz=60]
  *                          [--shot drive.png]
  *
- * Without --url it starts its own dev server.
+ * Without --url it starts its own dev server. It is also the headless
+ * smoke run per map: it exits non-zero when drive mode fails to load, the
+ * page throws or logs an error, or the robot falls out of the world.
  */
 import path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -63,10 +65,13 @@ async function main(): Promise<void> {
       viewport: { width: 1280, height: 720 },
     });
     const warnings: string[] = [];
+    const errors: string[] = [];
     page.on('console', (msg) => {
       if (msg.type() === 'warning' || msg.type() === 'error')
         warnings.push(msg.text());
+      if (msg.type() === 'error') errors.push(msg.text());
     });
+    page.on('pageerror', (err) => errors.push(err.message));
     const extra = values.query ? `&${values.query}` : '';
     const url = new URL(
       `maps?map=${values.map}&foliage=0&drive=1${extra}`,
@@ -76,7 +81,10 @@ async function main(): Promise<void> {
     const opened = Date.now();
     await page.goto(url);
     await page.waitForFunction(
-      () => window.__wrfDrive?.report().build != null,
+      () => {
+        const r = window.__wrfDrive?.report();
+        return r != null && (r.build != null || r.error != null);
+      },
       null,
       { timeout: BUILD_TIMEOUT_MS, polling: 1000 }
     );
@@ -84,6 +92,7 @@ async function main(): Promise<void> {
     const built = (await page.evaluate(() =>
       window.__wrfDrive!.report()
     )) as DriveReport;
+    if (built.error) throw new Error(`drive mode failed: ${built.error}`);
     process.stdout.write(
       `Collision built: ${JSON.stringify(built.build)} (page open to drivable: ${loadedSeconds.toFixed(1)} s)\n`
     );
@@ -130,6 +139,12 @@ async function main(): Promise<void> {
       await page.evaluate(() =>
         document.querySelector('#map-fly')?.setAttribute('hidden', '')
       );
+      // Scroll the viewer's bottom (the HUD) into the 720 px viewport. (An
+      // element or full-page screenshot waits for frames software WebGL
+      // takes too long to draw.)
+      await page.evaluate(() =>
+        document.querySelector('#map-canvas')?.scrollIntoView({ block: 'end' })
+      );
       await page.waitForTimeout(8000);
       await page.screenshot({ path: values.shot });
       process.stdout.write(`Screenshot: ${values.shot}\n`);
@@ -157,7 +172,7 @@ async function main(): Promise<void> {
         `queries per frame:      ${f(s.queries, 1)}`,
         `steps per frame:        ${f(s.steps, 1)}`,
         `frame ms (software GL): ${f(s.frameMs, 1)}`,
-        `final mode ${report.mode}, speed ${Math.round(report.speed)} cm/s`,
+        `chassis ${report.chassis}; final mode ${report.mode}, speed ${Math.round(report.speed)} cm/s; respawns below KillZ ${report.fellOutOfWorld}`,
         '',
         'Back-to-back updates (no drawing), per update in ms, mean / p95 / max:',
         ...benches.flatMap(([label, b]) => [
@@ -171,6 +186,12 @@ async function main(): Promise<void> {
         '',
       ].join('\n')
     );
+    if (errors.length > 0 || report.fellOutOfWorld > 0) {
+      process.stdout.write(
+        `SMOKE FAILED: ${errors.length} page errors, ${report.fellOutOfWorld} falls out of the world\n`
+      );
+      process.exitCode = 1;
+    }
   } finally {
     await browser.close();
     server?.stop();

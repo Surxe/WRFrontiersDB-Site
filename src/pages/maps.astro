@@ -459,6 +459,87 @@ const legend: { color: number; label: LocalizationKey }[] = [
     color: var(--wrf-danger);
   }
 
+  /* Drive mode's HUD (map_viewer/drive/hud.ts): speed, fuel gauge, spawn,
+     bottom centre over the canvas; no pointer events. */
+  :global(#map-canvas .drive-hud) {
+    position: absolute;
+    bottom: 3.5rem;
+    left: 50%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.4rem 0.8rem;
+    border: 1px solid var(--wrf-border);
+    border-radius: var(--wrf-radius-sm);
+    background: var(--wrf-overlay-bg);
+    color: var(--wrf-text);
+    font-variant-numeric: tabular-nums;
+    transform: translateX(-50%);
+    pointer-events: none;
+  }
+
+  :global(#map-canvas .drive-hud[hidden]) {
+    display: none;
+  }
+
+  :global(#map-canvas .drive-hud-speed) {
+    display: flex;
+    align-items: baseline;
+    gap: 0.35rem;
+  }
+
+  :global(#map-canvas .drive-hud-kmh) {
+    min-width: 3ch;
+    font-size: 1.6rem;
+    font-weight: bold;
+    text-align: right;
+  }
+
+  :global(#map-canvas .drive-hud-unit),
+  :global(#map-canvas .drive-hud-cms),
+  :global(#map-canvas .drive-hud-fuel-text),
+  :global(#map-canvas .drive-hud-spawn) {
+    color: var(--wrf-text-muted);
+    font-size: 0.75rem;
+  }
+
+  :global(#map-canvas .drive-hud-fuel) {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  :global(#map-canvas .drive-hud-bar) {
+    position: relative;
+    width: 14rem;
+    height: 0.6rem;
+    overflow: hidden;
+    border: 1px solid var(--wrf-border);
+    border-radius: var(--wrf-radius-sm);
+  }
+
+  :global(#map-canvas .drive-hud-fill) {
+    height: 100%;
+    background: var(--wrf-accent);
+  }
+
+  :global(#map-canvas .drive-hud-fill.is-blocked) {
+    background: var(--wrf-warning);
+  }
+
+  :global(#map-canvas .drive-hud-mark) {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: var(--wrf-text);
+  }
+
+  :global(#map-canvas .drive-hud-mark.is-dash) {
+    background: var(--wrf-text-muted);
+  }
+
   /* Pin labels (pins.ts), centered just above their pin. Cards take no
      pointer events, so the canvas keeps the mouse. */
   :global(#map-canvas .map-pin-tags) {

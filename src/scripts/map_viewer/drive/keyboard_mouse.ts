@@ -3,8 +3,9 @@
  * is locked on the viewer's canvas (the same lock fly mode uses):
  * WASD / arrows move, the mouse looks, Space (held) is the Jump Jet, Left
  * Shift is Dash Thrusters (the game's default bindings, BINDINGS). Number
- * keys pick a speed tier (0: the game's blend) and T respawns; both are
- * reported through callbacks.
+ * keys pick a speed tier (0: the game's blend), T respawns, N moves to the
+ * next spawn pin; these are reported through callbacks, as is a change of
+ * the pointer lock.
  *
  * Space is claimed (preventDefault on down and up) and focus is taken off
  * the page's buttons when the pointer is captured: otherwise Space
@@ -41,6 +42,10 @@ export interface InputCallbacks {
   /** A digit key: 1-9 use tier 0-8 alone, 0 returns to the game's blend. */
   onTier(index: number | null): void;
   onRespawn(): void;
+  /** N: respawn at the map mode's next spawn pin. */
+  onNextSpawn(): void;
+  /** The pointer lock was taken or released. */
+  onLockChange(locked: boolean): void;
   /** H: show or hide the overlay's details. */
   onToggleDetails(): void;
   /** B: draw or hide the robot's hitboxes (damage surfaces). */
@@ -75,6 +80,7 @@ export class KeyboardMouseInput {
         if (!this.locked) this.held.clear();
         else if (document.activeElement instanceof HTMLElement)
           document.activeElement.blur();
+        this.callbacks.onLockChange(this.locked);
       },
       { signal }
     );
@@ -132,6 +138,9 @@ export class KeyboardMouseInput {
     } else if (code === 'KeyT') {
       event.preventDefault();
       this.callbacks.onRespawn();
+    } else if (code === 'KeyN') {
+      event.preventDefault();
+      this.callbacks.onNextSpawn();
     } else if (code === 'KeyH') {
       event.preventDefault();
       this.callbacks.onToggleDetails();
