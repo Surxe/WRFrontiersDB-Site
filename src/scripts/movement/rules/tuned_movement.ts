@@ -63,10 +63,6 @@ export const ROBOT_CAPSULE: Readonly<Capsule> = {
 /** Tier fields loaded but not driving the simulation. */
 export const UNAPPLIED: readonly UnappliedField[] = [
   {
-    name: 'MeshRotationStiffnessDamping',
-    why: "the visible mesh's spring-damper toward the capsule (`0x145580570`, step 3): no movement effect, and its formula is not in the findings (known gap)",
-  },
-  {
     name: 'StandingRotationThreshold, StandingVelocityThreshold, StandingRotationAngleDegrees',
     why: 'no native reader (findings step 2); animation only, if anything',
   },
@@ -79,9 +75,6 @@ export const UNAPPLIED: readonly UnappliedField[] = [
 export const RULES_KNOWN_GAPS: readonly string[] = [
   'Wall-hit slowdown values wait on firing-range W1 (the curve and no server override of Movement.DefaultMoveAlongFloor) and W2 (the snap to face the slide when walking backwards into a wall).',
   "Wall-hit slowdown on vertical walls: UE often takes StepUp's path where the port slides (engine gap, parallel contacts, D23/D25); the slowdown still applies (the foot ends within 1 cm) but its direction follows the port's slide.",
-  "Mesh spring-damper (`0x145580570`, MeshRotationStiffnessDamping 8 / 0.85): its formula is not in the findings, so the visible mesh's lag behind the capsule is not modelled (robot posing, session 6).",
-  'bForwardDirectionFromInput (+0x17e8): who sets it is unread; taken as false (forwards/backwards from the velocity).',
-  "Body rotation target: whether ComputeOrientToMovementRotation re-runs DesiredYaw after the move or keeps CalcVelocity's choice is unread; the port re-runs it.",
   "CalcVelocity's integrate limit is ported as the finding writes it (|V| > MaxInputSpeed); stock uses IsExceedingMaxSpeed's 1 % tolerance there. Not re-read.",
   "GetMaxSpeed's slope bonus is also gated on `FUN_1455956a0` returning false (unread); the port takes it as false.",
   "Stat channels (MaxSpeed, MaxAcceleration, RotationRateYaw, Friction) pass values through unchanged apart from the dash's MaxSpeedModifier: no buffs in the MVP (findings step 2).",
@@ -126,6 +119,10 @@ export class TunedCharacterMovement extends CharacterMovementComponent {
    * end: WRF binds `ASCharacter::CharacterMovementUpdated` to it (fuel
    * regeneration, ability ticks; robot_character.ts). */
   onMovementUpdated: ((deltaSeconds: number) => void) | null = null;
+  /** WRF's PhysicsRotation hook (`0x14559cb10`): after the stock
+   * PhysicsRotation, the mesh spring-damper (`0x1455ae080`; the mesh
+   * pose, rules/mesh_pose/). Display only. */
+  onPhysicsRotation: ((deltaSeconds: number) => void) | null = null;
 
   constructor(
     collision: CollisionWorld,
@@ -209,6 +206,7 @@ export class TunedCharacterMovement extends CharacterMovementComponent {
     super.performMovement(deltaSeconds, this.consumedInput);
     if (this.params.orientRotationToMovement)
       physicsRotation(this, f32(deltaSeconds));
+    this.onPhysicsRotation?.(f32(deltaSeconds));
     this.lastUpdateVelocity = this.velocity;
     this.onMovementUpdated?.(f32(deltaSeconds));
   }

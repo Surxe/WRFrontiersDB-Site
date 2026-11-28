@@ -12,6 +12,7 @@ import { COLLISION_KNOWN_GAPS } from '../../movement/collision/known_gaps';
 import { ENGINE_KNOWN_GAPS } from '../../movement/engine/known_gaps';
 import { RULES_KNOWN_GAPS } from '../../movement/rules/tuned_movement';
 import { ABILITY_KNOWN_GAPS } from '../../movement/rules/abilities/known_gaps';
+import { MESH_POSE_KNOWN_GAPS } from '../../movement/rules/mesh_pose/mesh_pose';
 import type { RollingStats } from './stats';
 
 const ms = (s: Summary, digits = 2): string =>
@@ -89,7 +90,7 @@ export class DriveOverlay {
       `DRIVE MODE (prototype): stock UE 5.4 walking/falling + exported tuning`,
       `${session.chassisId} (${session.chassisLevel.moduleId} level ${session.chassisLevel.level}) -> ${session.movementType.id}`,
       locked
-        ? 'WASD move, Space jump (hold to fly), Left Shift dash, mouse look, 1-6 one tier / 0 game blend, T respawn, H details, Esc release'
+        ? 'WASD move, Space jump (hold to fly), Left Shift dash, mouse look, 1-6 one tier / 0 game blend, T respawn, B hitboxes (damage), H details, Esc release'
         : 'Click "Fly" (or press F) to capture the mouse and drive',
       '',
       `Speed     ${Math.round(size2D(m.velocity))} cm/s ground, ${Math.round(m.velocity.z)} cm/s vertical`,
@@ -99,6 +100,12 @@ export class DriveOverlay {
       `Dash      ${robot.dash.state}${robot.dash.isActive ? ` ${robot.dash.elapsed().toFixed(2)} / ${robot.dash.initialDuration} s` : ''}${robot.dash.cooldownRemaining > 0 ? `, cooldown ${robot.dash.cooldownRemaining.toFixed(2)} s` : ''}${robot.dash.canDash ? '' : ', not enough fuel'}`,
       `Floor     ${floor.blockingHit ? `${v3(floor.hitResult.impactNormal)} ${floor.isWalkableFloor() ? 'walkable' : 'unwalkable'}, dist ${floor.getDistanceToFloor().toFixed(2)}` : 'none'}`,
       `Tiers     ${m.properties.describe()} of 0-${session.movementType.tiers.length - 1}`,
+      robot.meshPose
+        ? (() => {
+            const r = robot.meshPose.readout();
+            return `Model     yaw ${r.relative.yaw.toFixed(1)} pitch ${r.relative.pitch.toFixed(1)} roll ${r.relative.roll.toFixed(1)} from the capsule; pelvis shift (${r.offset.x.toFixed(0)}, ${r.offset.y.toFixed(0)}, ${r.offset.z.toFixed(0)}) cm`;
+          })()
+        : 'Model     not loaded (capsule only)',
       '',
       `Frame     ${ms(summary.frameMs)} ms (${fps.toFixed(0)} fps)`,
       `Sim       ${ms(summary.simMs)} ms/frame, timestep ${session.describeTimestep()} (${last?.steps ?? 0} this frame)`,
@@ -117,7 +124,7 @@ export class DriveOverlay {
         .filter((v) => v.source !== 'data' && v.source !== 'finding');
       lines.push(
         '',
-        `${shaky.length} values not yet the game's, ${RULES_KNOWN_GAPS.length} rules, ${ABILITY_KNOWN_GAPS.length} Jump Jet, dash and fuel, ${ENGINE_KNOWN_GAPS.length} engine and ${COLLISION_KNOWN_GAPS.length} collision gaps: H lists them (also in the console)`
+        `${shaky.length} values not yet the game's, ${RULES_KNOWN_GAPS.length} rules, ${ABILITY_KNOWN_GAPS.length} Jump Jet, dash and fuel, ${MESH_POSE_KNOWN_GAPS.length} robot model, ${ENGINE_KNOWN_GAPS.length} engine and ${COLLISION_KNOWN_GAPS.length} collision gaps: H lists them (also in the console)`
       );
       this.node.classList.remove('is-error');
       this.node.textContent = lines.join('\n');
@@ -133,6 +140,8 @@ export class DriveOverlay {
     for (const gap of RULES_KNOWN_GAPS) lines.push(`  ${gap}`);
     lines.push('', 'Jump Jet, dash and fuel known gaps:');
     for (const gap of ABILITY_KNOWN_GAPS) lines.push(`  ${gap}`);
+    lines.push('', 'Robot model known gaps:');
+    for (const gap of MESH_POSE_KNOWN_GAPS) lines.push(`  ${gap}`);
     lines.push('', 'Engine known gaps:');
     for (const gap of ENGINE_KNOWN_GAPS) lines.push(`  ${gap}`);
     lines.push('', 'Collision known gaps:');

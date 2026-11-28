@@ -54,6 +54,9 @@ export class Jetpack {
   gravityWriter: GravityWriter = 'BP_Character';
   /** The last thrust request, cm/s^2 (debug readout and tests). */
   lastThrust = 0;
+  /** The jump start's mesh reaction (`0x1455a5050` with key 0, called at
+   * `0x14532c57d`): the mesh pose adds its jump dip (rules/mesh_pose/). */
+  onJumpStarted: (() => void) | null = null;
   /** BP_Character's GravityScale, restored for a new robot. */
   private readonly initialGravityScale: number;
 
@@ -148,6 +151,7 @@ export class Jetpack {
       vec(0, 0, f32(this.data.jetpackStartVerticalImpulse)),
       false
     );
+    this.onJumpStarted?.();
   }
 
   /** `0x145336b60`. */

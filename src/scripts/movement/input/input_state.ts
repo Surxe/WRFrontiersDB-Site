@@ -3,6 +3,7 @@
  * mouse now; a gamepad in 1.0), and the movement input vector it asks for.
  */
 import { clampedToMaxSize, vec, type Vec3 } from '../math/vec';
+import { rotatorRotateVector } from '../math/ue_rotation';
 
 export interface InputState {
   /** -1 (back) to 1 (forward). */
@@ -29,10 +30,30 @@ export const NO_INPUT: InputState = {
 };
 
 /**
- * The movement input vector (UE's AddMovementInput summed over the view's
- * forward and right axes, level with the ground), length at most 1.
+ * The movement input vector, length at most 1: WRF's move-input handler
+ * (`0x1455968a0`, findings/robot-rotation-collision.md section 4, path 1)
+ * rotates `(forward, right, 0)` by the view rotation and hands it to
+ * AddMovementInput. On the ground it keeps only the view's yaw (level with
+ * the ground); while falling (`airborne`) it uses the whole view rotation,
+ * pitch and yaw with roll 0, and WRF's ConstrainInputAcceleration
+ * (rules/tuned_movement.ts) then drops Z and keeps the length. So in the
+ * air W, A, S or D alone point as on the ground, while a diagonal leans
+ * toward the strafe key as the view pitches (W+D looking 45 degrees down:
+ * 54.7 degrees off the view's forward).
  */
-export function inputVector({ forward, right, viewYaw }: InputState): Vec3 {
+export function inputVector(
+  { forward, right, viewYaw, viewPitch }: InputState,
+  airborne = false
+): Vec3 {
+  if (airborne) {
+    return clampedToMaxSize(
+      rotatorRotateVector(
+        { pitch: viewPitch, yaw: viewYaw, roll: 0 },
+        vec(forward, right, 0)
+      ),
+      1
+    );
+  }
   const yaw = (viewYaw * Math.PI) / 180;
   const cos = Math.cos(yaw);
   const sin = Math.sin(yaw);
