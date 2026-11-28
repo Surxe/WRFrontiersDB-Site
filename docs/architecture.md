@@ -121,9 +121,10 @@ Spectrum (`CrashSite`), Loki's legs, stock UE movement plus exported tuning.
 
 - **Try it:** `/maps?map=CrashSite&drive=1` (query param only; no button;
   any map and mode). Click Fly (or F) to capture the mouse; WASD, mouse
-  look, 1-6 speed tier, T respawn, H details. Optional `tier=`, `hz=`,
-  `capsule=radius,halfHeight` override the labelled placeholders, and
-  `lighting=<part id>` picks the lighting variant whose collision loads
+  look, 1-6 speed tier, T respawn, B hitboxes, H details. Optional `tier=`,
+  `hz=`, `capsule=radius,halfHeight` override the labelled placeholders,
+  `lighting=<part id>` picks the lighting variant whose collision loads and
+  `hitboxes=1` draws the hitboxes from the start
   (`map_viewer/drive/options.ts`).
 - **`src/scripts/movement/`: the simulation, plain TypeScript.** No
   three.js, no DOM, nothing from the viewers or `robot/`; ESLint
@@ -140,7 +141,10 @@ Spectrum (`CrashSite`), Loki's legs, stock UE movement plus exported tuning.
     `ground_velocity.ts` (WRF's ground `CalcVelocity`: steering, forced
     turns, emergency deceleration, sideways friction, slope acceleration),
     `rotation.ts` (body rotation), `move_along_floor.ts` (the wall-hit
-    slowdown), `movement_properties.ts` (the tier-blending provider).
+    slowdown), `movement_properties.ts` (the tier-blending provider),
+    `mesh_pose/` (the visible mesh's pose relative to the capsule: the
+    spring-damper, pelvis sway, tilt and jump dip; display only, never
+    read by movement).
   - `data/`: loaders for `MovementType.json`, `CharacterModule.json`,
     UE's `FRichCurve` and the map collision export
     (`collision_file.ts`, `Maps/<Map>.collision.bin`, with part selection);
@@ -164,8 +168,10 @@ Spectrum (`CrashSite`), Loki's legs, stock UE movement plus exported tuning.
 - **`src/scripts/map_viewer/drive/`: the adapter.** Fetches the map's
   collision export and builds the exact world for the shown mode (base,
   the mode's sublevels, one lighting variant; CrashSite 0.2 s, 23 MB),
-  steps the session each frame, draws a capsule wireframe, follow camera
-  and debug overlay. `MapViewer` loads it on demand. Maps without a spawn
+  steps the session each frame, draws a capsule wireframe, the chassis
+  model posed by the session's mesh pose with its hitboxes (the robot
+  pages' `hitboxPrimitives`, damage surfaces only) behind a toggle, a
+  follow camera and debug overlay. `MapViewer` loads it on demand. Maps without a spawn
   pin (the firing range) start at the playable box's centre
   (`movement/start_point.ts`, labelled as a stand-in).
 - **Measuring:** `npm run bench:drive` drives a scripted route headless and
