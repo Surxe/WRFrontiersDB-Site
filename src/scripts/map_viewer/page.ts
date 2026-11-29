@@ -11,7 +11,13 @@ import { isCameraMode, type CameraMode } from '../viewer3d/camera_mode';
 import { ToggleGroup } from '../viewer3d/ui/toggle_group';
 import { readMapUrl, resolveSelection, sortMaps, writeMapUrl } from './params';
 import { isDriveRequested, readDriveOptions } from './drive/options';
-import { describePins, firstSpawn, tintRange, type PowerupInfo } from './pins';
+import {
+  describePins,
+  firstSpawn,
+  spawnPins,
+  tintRange,
+  type PowerupInfo,
+} from './pins';
 import { MapViewer, type LoadProgress } from './render/map_viewer';
 import { isMapStringId, MapText, parseMapStrings } from './strings';
 import type { GameMap, MapPins } from '../../types/map';
@@ -247,7 +253,7 @@ export class MapPage {
       const spawn = firstSpawn(modePins);
       viewer.placeStart(spawn, pins.playable_box);
       el.status.textContent = '';
-      this.startDrive(map, spawn, pins.playable_box);
+      this.startDrive(map, spawnPins(modePins), pins.playable_box);
       await Promise.all([this.showMode(this.mode), this.syncFoliage()]);
     } catch (err) {
       if (generation !== this.generation) return;
@@ -262,15 +268,41 @@ export class MapPage {
    * the mode shown. */
   private startDrive(
     map: GameMap,
-    spawn: ReturnType<typeof firstSpawn>,
+    spawns: ReturnType<typeof spawnPins>,
     playableBox: MapPins['playable_box']
   ): void {
     const params = new URLSearchParams(window.location.search);
     if (!isDriveRequested(params)) return;
+    const fail = (message: string): void => {
+      console.error('drive mode:', message);
+      this.el.status.textContent = `Drive mode failed: ${message}`;
+    };
+    // The viewer falls back to the first map or mode; drive mode says so.
+    const url = readMapUrl(window.location.search);
+    if (url.map !== null && url.map !== map.id) {
+      fail(
+        `map=${url.map}: no such map (${this.maps.map(({ id }) => id).join(', ')})`
+      );
+      return;
+    }
+    if (url.mode !== null && url.mode !== this.mode) {
+      fail(
+        `mode=${url.mode}: ${map.id} has no such mode (${map.modes.map(({ id }) => id).join(', ') || 'none'})`
+      );
+      return;
+    }
     const collisionFile = map.files.collision;
     if (!collisionFile) {
-      this.el.status.textContent =
-        "Drive mode needs the map's collision export (Map.json files.collision); this data has none.";
+      fail(
+        "it needs the map's collision export (Map.json files.collision); this data has none."
+      );
+      return;
+    }
+    let options;
+    try {
+      options = readDriveOptions(params);
+    } catch (err) {
+      fail(err instanceof Error ? err.message : String(err));
       return;
     }
     void this.viewer
@@ -279,10 +311,10 @@ export class MapPage {
         mapId: map.id,
         physics: map.physics,
         mode: this.mode,
-        spawn,
+        spawns,
         playableBox,
         dataRoot: DATA_ROOT,
-        options: readDriveOptions(params),
+        options,
       })
       .catch((err: unknown) => {
         console.error('drive mode failed:', err);
@@ -339,7 +371,10 @@ export class MapPage {
     const flat = this.cameraMode === '2d';
     this.cameraPicker.setPressed(this.cameraMode);
     el.fly.hidden = flat || this.locked;
-    el.speed.hidden = flat;
+    // The fly speed does not apply while driving (drive mode's HUD shows
+    // the robot's).
+    el.speed.hidden =
+      flat || isDriveRequested(new URLSearchParams(window.location.search));
     el.viewport.classList.toggle('is-flying', this.locked);
     for (const list of el.controls) {
       list.hidden = list.dataset.cameraControls !== this.cameraMode;

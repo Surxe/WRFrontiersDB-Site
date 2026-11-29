@@ -4,14 +4,21 @@
  * capsule blocks on) into the exact collision world, then each frame steps
  * the movement session (src/scripts/movement/) with keyboard and mouse
  * input and draws its output: a capsule wireframe, a follow camera and a
- * debug overlay, and the chassis model (with its hitboxes behind a toggle)
- * posed as the game poses the visible mesh. This is the only place the
- * viewer and the simulation meet; the simulation knows nothing of three.js
- * or the page.
+ * debug overlay, the HUD (speed, fuel, spawn), and the chassis model (with
+ * its hitboxes behind a toggle) posed as the game poses the visible mesh.
+ * This is the only place the viewer and the simulation meet; the simulation
+ * knows nothing of three.js or the page.
  *
  * Collision is the parts a match of the shown mode loads: `base`, the
  * mode's sublevels and one lighting variant (`lighting=`, default the
  * heaviest weight). On CrashSite it builds in about 0.1 s.
+ *
+ * The URL options the data decides (chassis, level, lighting, spawn) are
+ * checked here and fail visibly (the overlay shows the error).
+ *
+ * Frames: drive mode asks for the next frame only while it is needed:
+ * while the mouse is captured, a script drives, or the robot has not come
+ * to rest; otherwise the viewer stops drawing until something wakes it.
  */
 import * as THREE from 'three';
 import { fetchJson } from '../../data/fetch';
@@ -19,11 +26,13 @@ import { MovementSession, type FrameStats } from '../../movement/session';
 import { parseCollisionFile } from '../../movement/data/collision_file';
 import { collidersFromFile } from '../../movement/collision/export_loader';
 import { ExactCollisionWorld } from '../../movement/collision/exact/world';
-import { COLLISION_KNOWN_GAPS } from '../../movement/collision/known_gaps';
-import { ENGINE_KNOWN_GAPS } from '../../movement/engine/known_gaps';
-import { RULES_KNOWN_GAPS } from '../../movement/rules/tuned_movement';
-import { ABILITY_KNOWN_GAPS } from '../../movement/rules/abilities/known_gaps';
-import { MESH_POSE_KNOWN_GAPS } from '../../movement/rules/mesh_pose/mesh_pose';
+import {
+  formatKnownGaps,
+  knownGaps,
+  type KnownGapGroup,
+} from '../../movement/known_gaps';
+import { resolveChassis } from '../../movement/data/chassis_list';
+import { checkLevel } from '../../movement/data/chassis_level';
 import { chassisAnimSettings } from '../../movement/data/chassis_anim';
 import { pelvisPivot } from '../../movement/data/model_pivot';
 import type { MeshPoseSetup } from '../../movement/rules/robot_character';
@@ -37,14 +46,13 @@ import { parseMapPhysics } from '../../movement/data/map_physics';
 import { worldSetup } from '../../movement/world_setup';
 import { vec, size2D, sub, type Vec3 } from '../../movement/math/vec';
 import type { InputState } from '../../movement/input/input_state';
-import {
-  warnUnestablished,
-  type ValueProvenance,
-} from '../../movement/placeholders';
+import type { ValueProvenance } from '../../movement/placeholders';
+import { BoundaryMesh } from './boundary_mesh';
 import { CapsuleMesh } from './capsule_mesh';
 import { placeFollowCamera } from './follow_camera';
 import { KeyboardMouseInput } from './keyboard_mouse';
-import { PROTOTYPE_CHASSIS, optionValues, type DriveOptions } from './options';
+import { DEFAULT_CHASSIS, optionValues, type DriveOptions } from './options';
+import { DriveHud } from './hud';
 import { DriveOverlay } from './overlay';
 import { RobotModel } from './robot_model';
 import { RollingStats, summarize, type Summary } from './stats';
@@ -55,9 +63,23 @@ export interface DriveContext {
   canvas: HTMLCanvasElement;
   /** The viewer's container (the overlay goes in it). */
   container: HTMLElement;
+  /** Ask the viewer for a frame (drive mode stops asking when idle). */
+  requestFrame(): void;
 }
 
 type Point = readonly [number, number, number];
+
+/** A spawn pin (UE cm, yaw degrees). */
+export interface SpawnPin {
+  position: Point;
+  yaw: number;
+  team?: number;
+}
+
+/** Frames without change before drive mode stops asking for frames. */
+const IDLE_FRAMES = 30;
+/** What counts as no change between frames: cm, cm/s, fuel, quaternion. */
+const STILL = 1e-3;
 
 export interface DriveStart {
   /** `Maps/<Map>.collision.bin`, relative to `dataRoot` (Map.json
@@ -68,8 +90,9 @@ export interface DriveStart {
   physics: unknown;
   /** The game mode shown (a key of the file's `modes`); null: none. */
   mode: string | null;
-  /** A spawn pin (UE cm, yaw degrees); null when the mode has none. */
-  spawn: { position: Point; yaw: number } | null;
+  /** The mode's spawn pins, the first team's first (pins.ts spawnPins);
+   * empty when it has none (the firing range, the tutorial). */
+  spawns: readonly SpawnPin[];
   /** The pins' playable box, for a start when there is no spawn. */
   playableBox: readonly [Point, Point] | null;
   /** `/WRFrontiersDB-Data/current`. */
@@ -95,6 +118,14 @@ export interface DriveReport {
   summary: ReturnType<RollingStats['summary']>;
   mode: string;
   speed: number;
+  /** The chassis driven (null while loading). */
+  chassis: string | null;
+  /** The capsule's centre (null while loading). */
+  location: { x: number; y: number; z: number } | null;
+  /** Respawns below KillZ since the start. */
+  fellOutOfWorld: number;
+  /** The load error, if it failed. */
+  error: string | null;
 }
 
 /** Measurement hooks (scripts/movement/bench.ts drives headless, where
@@ -143,7 +174,9 @@ async function fetchBytes(url: string): Promise<ArrayBuffer> {
 export class DriveMode {
   private session: MovementSession | null = null;
   private readonly overlay: DriveOverlay;
+  private readonly hud: DriveHud;
   private readonly capsuleMesh: CapsuleMesh;
+  private boundaryMesh: BoundaryMesh | null = null;
   /** The chassis model on the capsule (null until loaded, or without a
    * model). */
   private robotModel: RobotModel | null = null;
@@ -157,28 +190,41 @@ export class DriveMode {
   private scripted: InputState | null = null;
   /** Collision and start values for the details list. */
   private collisionValues: ValueProvenance[] = [];
+  private gaps: KnownGapGroup[] = [];
+  private world: ExactCollisionWorld | null = null;
+  /** The spawn pin in use (index into `start.spawns`). */
+  private spawnIndex = 0;
+  private fellOutOfWorld = 0;
+  private error: string | null = null;
+  /** Consecutive frames without change (see IDLE_FRAMES). */
+  private stillFrames = 0;
+  private lastState: number[] = [];
 
   private constructor(
     private readonly ctx: DriveContext,
     private readonly start: DriveStart
   ) {
     this.overlay = new DriveOverlay(ctx.container);
+    this.hud = new DriveHud(ctx.container);
     this.capsuleMesh = new CapsuleMesh(start.options.capsule);
     this.capsuleMesh.group.visible = false;
     ctx.scene.add(this.capsuleMesh.group);
     this.input = new KeyboardMouseInput(ctx.canvas, {
       onTier: (index) => this.session?.setTierOverride(index),
-      onRespawn: () => this.session?.respawn(),
+      onRespawn: () => this.respawn(this.spawnIndex),
+      onNextSpawn: () =>
+        this.respawn((this.spawnIndex + 1) % Math.max(1, start.spawns.length)),
+      onLockChange: () => this.wake(),
       onToggleDetails: () => this.overlay.toggleDetails(),
       onToggleHitboxes: () =>
         this.robotModel?.setHitboxes(!this.robotModel.hitboxesShown),
     });
-    this.input.lookAt(start.spawn?.yaw ?? 0);
     window.__wrfDrive = {
       report: () => this.report(),
       resetStats: () => this.stats.reset(),
       script: (input) => {
         this.scripted = input;
+        this.wake();
       },
       benchSteps: (steps, seconds, yawPerStep) =>
         this.benchSteps(steps, seconds, yawPerStep),
@@ -190,7 +236,8 @@ export class DriveMode {
     const drive = new DriveMode(ctx, start);
     drive.load().catch((err: unknown) => {
       console.error('drive mode failed:', err);
-      drive.overlay.showError(err instanceof Error ? err.message : String(err));
+      drive.error = err instanceof Error ? err.message : String(err);
+      drive.overlay.showError(drive.error);
     });
     return drive;
   }
@@ -205,12 +252,26 @@ export class DriveMode {
     this.overlay.showStatus('Loading movement data and collision...');
     const table = (name: string): Promise<Record<string, unknown>> =>
       fetchJson<Record<string, unknown>>(`${dataRoot}/Objects/${name}.json`);
-    // The chassis whose movement, model and hitboxes are shown (one id, so
-    // a chassis choice only has to pass another).
-    const chassisId = PROTOTYPE_CHASSIS;
+    const characterModules = await table('CharacterModule');
+    // The chassis whose movement, model and hitboxes are shown.
+    const chassisId = resolveChassis(
+      characterModules,
+      options.chassis ?? DEFAULT_CHASSIS
+    );
+    const spawns = this.start.spawns;
+    if (options.spawn !== null) {
+      if (spawns.length === 0)
+        throw new Error(
+          `spawn=${options.spawn}: ${mapId}${mode ? ` ${mode}` : ''} has no spawn pins`
+        );
+      if (options.spawn > spawns.length)
+        throw new Error(
+          `spawn=${options.spawn}: ${mapId} ${mode ?? ''} has ${spawns.length} spawn pins`
+        );
+      this.spawnIndex = options.spawn - 1;
+    }
     const [
       movementTypes,
-      characterModules,
       modules,
       characters,
       abilities,
@@ -218,7 +279,6 @@ export class DriveMode {
       model,
     ] = await Promise.all([
       table('MovementType'),
-      table('CharacterModule'),
       table('Module'),
       table('Character'),
       table('Ability'),
@@ -231,6 +291,7 @@ export class DriveMode {
       ),
     ]);
     if (this.disposed) return;
+    if (options.level !== null) checkLevel(modules, chassisId, options.level);
     const engine = worldSetup(
       parseCharacterMovement(characters),
       parseMapPhysics(physics, mapId),
@@ -246,6 +307,7 @@ export class DriveMode {
       lighting: options.lighting,
     });
     const world = new ExactCollisionWorld(loaded.set);
+    this.world = world;
     const built = world.buildStats();
     const { selection } = loaded;
     const parts =
@@ -285,7 +347,12 @@ export class DriveMode {
         note: 'the game picks one per match (a launch option); default the heaviest weight, lighting= picks another',
       });
 
-    const spawn = this.startPoint(world);
+    if (options.boundary) {
+      this.boundaryMesh = new BoundaryMesh(loaded.set, file.flags.boundary);
+      this.ctx.scene.add(this.boundaryMesh.group);
+    }
+    this.collisionValues.push(...this.spawnValues());
+    const spawn = this.startPoint(world, this.spawnIndex);
     this.session = new MovementSession({
       collision: world,
       movementTypes,
@@ -299,34 +366,89 @@ export class DriveMode {
       capsule: options.capsule,
       stepSeconds: options.hz === null ? null : 1 / options.hz,
       spawn,
+      spawnYaw: this.spawnYaw(this.spawnIndex),
       params: engine.params,
       killZ: engine.killZ,
       values: [
         ...optionValues(options),
         ...engine.values,
         ...this.collisionValues,
+        {
+          name: 'HUD speed',
+          value: 'horizontal speed, km/h and cm/s',
+          source: 'assumed',
+          note: "which unit the game's HUD shows, and whether it counts vertical speed, is firing-range K2",
+        },
       ],
       meshPose: this.meshPoseSetup(chassisId, model),
     });
-    warnUnestablished(this.session.values(), this.session.unapplied());
-    console.warn(
-      '[movement] rules known gaps:\n' +
-        RULES_KNOWN_GAPS.map((gap) => `  ${gap}`).join('\n') +
-        '\n[movement] Jump Jet, dash and fuel known gaps:\n' +
-        ABILITY_KNOWN_GAPS.map((gap) => `  ${gap}`).join('\n') +
-        '\n[movement] engine known gaps:\n' +
-        ENGINE_KNOWN_GAPS.map((gap) => `  ${gap}`).join('\n') +
-        '\n[movement] collision known gaps:\n' +
-        COLLISION_KNOWN_GAPS.map((gap) => `  ${gap}`).join('\n') +
-        '\n[movement] robot model known gaps:\n' +
-        MESH_POSE_KNOWN_GAPS.map((gap) => `  ${gap}`).join('\n')
+    this.input.lookAt(this.spawnYaw(this.spawnIndex));
+    const drawsModel = model !== null && this.session.robot.meshPose !== null;
+    this.gaps = knownGaps(
+      this.session.values(),
+      this.session.unapplied(),
+      drawsModel
     );
+    console.warn('[movement] known gaps:\n' + formatKnownGaps(this.gaps));
     if (model && this.session.robot.meshPose) {
       this.robotModel = new RobotModel(model, options.hitboxes);
       this.ctx.scene.add(this.robotModel.group);
     }
     this.capsuleMesh.group.visible = true;
     this.lastFrame = null;
+    this.wake();
+  }
+
+  /** The labelled values of the spawn choice. */
+  private spawnValues(): ValueProvenance[] {
+    const { spawns, mode } = this.start;
+    if (spawns.length === 0) return [];
+    return [
+      {
+        name: 'Spawn points',
+        value: `${spawns.length} spawn pins of ${mode ?? 'the map'}`,
+        source: 'data',
+        note: `Maps/<Map>.json pins (position and yaw); N steps through them, spawn= picks one. Which pin the game gives a player is the match's choice`,
+      },
+      {
+        name: 'Spawn facing',
+        value: "the spawn pin's yaw",
+        source: 'assumed',
+        note: "the robot and the camera face the pin's yaw, as stock AGameModeBase spawns a pawn at its start's yaw; WRF's spawn path is unread",
+      },
+    ];
+  }
+
+  private spawnYaw(index: number): number {
+    return this.start.spawns[index]?.yaw ?? 0;
+  }
+
+  /** Respawn at spawn pin `index` (the playable-box start when the mode
+   * has none). */
+  private respawn(index: number): void {
+    const session = this.session;
+    const world = this.world;
+    if (!session || !world) return;
+    this.spawnIndex = index;
+    const yaw = this.spawnYaw(index);
+    session.respawnAt(this.startPoint(world, index), yaw);
+    this.input.lookAt(yaw);
+    this.wake();
+  }
+
+  /** Start asking for frames again. */
+  private wake(): void {
+    this.stillFrames = 0;
+    this.ctx.requestFrame();
+  }
+
+  /** "spawn 3 of 14 (team 1)", for the HUD. */
+  private spawnLabel(): string {
+    const { spawns } = this.start;
+    if (spawns.length === 0) return 'no spawn pins: playable-area start (T)';
+    const pin = spawns[this.spawnIndex];
+    const team = pin.team === undefined ? '' : ` (team ${pin.team})`;
+    return `spawn ${this.spawnIndex + 1} of ${spawns.length}${team}: T respawn, N next`;
   }
 
   /** The mesh pose's inputs: the chassis animation values (a labelled
@@ -352,15 +474,19 @@ export class DriveMode {
 
   /** Where the capsule's centre starts (movement/start_point.ts); the
    * playable-box fallback is labelled in the details list. */
-  private startPoint(world: ExactCollisionWorld): Vec3 {
-    const { spawn, playableBox, options } = this.start;
+  private startPoint(world: ExactCollisionWorld, index: number): Vec3 {
+    const { playableBox, options } = this.start;
+    const spawn = this.start.spawns[index] ?? null;
     const start = startPoint(
       world,
       spawn,
       playableBox,
       options.capsule.halfHeight
     );
-    if (start.standIn) {
+    if (
+      start.standIn &&
+      !this.collisionValues.some((v) => v.name === 'Start point')
+    ) {
       const { x, y, z } = start.location;
       this.collisionValues.push({
         name: 'Start point',
@@ -372,14 +498,15 @@ export class DriveMode {
     return start.location;
   }
 
-  /** Step and draw; the viewer calls this every 3D frame while driving. */
-  frame(now: number): void {
+  /** Step and draw; the viewer calls this on every 3D frame while driving
+   * and asks for another frame when it returns true. */
+  frame(now: number): boolean {
     const frameSeconds =
       this.lastFrame === null ? 0 : (now - this.lastFrame) / 1000;
     const frameMs = this.lastFrame === null ? 0 : now - this.lastFrame;
     this.lastFrame = now;
     const session = this.session;
-    if (!session) return;
+    if (!session) return false;
     // Keys only count while the mouse is captured; the view always does.
     const view = this.scripted ?? this.input.state();
     const input =
@@ -387,6 +514,7 @@ export class DriveMode {
         ? view
         : { ...view, forward: 0, right: 0, jump: false, dash: false };
     const result = session.update(frameSeconds, input);
+    if (result.fellOutOfWorld) this.fellOutOfWorld++;
     this.lastFrameStats = result;
     if (frameMs > 0) {
       const q = result.queries;
@@ -421,16 +549,63 @@ export class DriveMode {
       view.viewPitch
     );
 
-    if (now - this.lastOverlay > 100) {
+    const robot = session.robot;
+    this.hud.update({
+      speed: size2D(m.velocity),
+      fuel: robot.fuel.value,
+      fuelMax: robot.fuel.maxValue,
+      jumpCost: session.jetpack.jumpFuelCost,
+      dashFuel: robot.dash.startFuel,
+      noRegen: robot.fuel.regenBlockers.active,
+      spawn: this.spawnLabel(),
+    });
+
+    const active = this.scripted !== null || this.input.locked;
+    const needed = active || !this.atRest(center, pose);
+    if (!needed || now - this.lastOverlay > 100) {
       this.lastOverlay = now;
       this.overlay.showStats(
         session,
         this.stats.summary(),
         this.build,
         this.lastFrameStats,
-        this.input.locked
+        this.input.locked,
+        this.gaps
       );
     }
+    // Resume from rest with a zero-length frame, not the idle time.
+    if (!needed) this.lastFrame = null;
+    return needed;
+  }
+
+  /** True once nothing drawn has changed for IDLE_FRAMES frames (without
+   * input the robot settles: walking at rest, fuel full, the mesh pose's
+   * springs still). */
+  private atRest(
+    center: Vec3,
+    pose: { location: Vec3; rotation: readonly number[] } | undefined
+  ): boolean {
+    const session = this.session;
+    if (!session) return true;
+    const m = session.movement;
+    const state = [
+      center.x,
+      center.y,
+      center.z,
+      m.velocity.x,
+      m.velocity.y,
+      m.velocity.z,
+      session.robot.fuel.value,
+      ...(pose
+        ? [pose.location.x, pose.location.y, pose.location.z, ...pose.rotation]
+        : []),
+    ];
+    const still =
+      state.length === this.lastState.length &&
+      state.every((v, i) => Math.abs(v - this.lastState[i]) <= STILL);
+    this.lastState = state;
+    this.stillFrames = still ? this.stillFrames + 1 : 0;
+    return this.stillFrames >= IDLE_FRAMES;
   }
 
   private benchSteps(
@@ -481,8 +656,12 @@ export class DriveMode {
       build: this.build,
       frames: this.stats.count,
       summary: this.stats.summary(),
-      mode: m?.movementMode ?? 'loading',
+      mode: m?.movementMode ?? (this.error ? 'failed' : 'loading'),
       speed: m ? size2D(m.velocity) : 0,
+      chassis: this.session?.chassisId ?? null,
+      location: m ? { ...m.location } : null,
+      fellOutOfWorld: this.fellOutOfWorld,
+      error: this.error,
     };
   }
 
@@ -490,7 +669,10 @@ export class DriveMode {
     this.disposed = true;
     this.input.dispose();
     this.overlay.dispose();
+    this.hud.dispose();
     this.capsuleMesh.dispose();
+    this.boundaryMesh?.dispose();
+    this.boundaryMesh = null;
     this.robotModel?.dispose();
     this.robotModel = null;
     this.session = null;
