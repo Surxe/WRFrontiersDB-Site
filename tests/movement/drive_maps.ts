@@ -4,8 +4,8 @@
  * (or the playable-area stand-in), 10 s of driving with turns, a jump and
  * a dash; then every spawn pin of the mode: the robot lands there walking
  * within 6 s, facing the pin's yaw. Spawns that fall longer than 2 s are
- * reported (EM2's base spawns sit about 100 m above the collision under
- * them: 06-open-items.md). Every chassis on every map, and every mode's
+ * reported (EM2's base spawns sit about 100 m above the ground: robots
+ * drop in from the sky there, as in game, Ethan 2026-11-28). Every chassis on every map, and every mode's
  * spawns, are in drive_all.heavy.ts (`npm run vitest:heavy`).
  *
  * Needs the collision export in the data checkout; skipped without it.

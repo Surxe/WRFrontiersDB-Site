@@ -14,6 +14,5 @@ export const COLLISION_KNOWN_GAPS: readonly string[] = [
   "Fused multiply-add: the float32 Chaos port does separate multiplies and adds, like the Linux editor build its oracle comes from (no FMA); whether the game's Windows build (/fp:fast, AVX2 code present) fuses them in GJKRaycast2ImplSimd is unread (findings/chaos-contact-point.md item 8).",
   'Moving platforms (SMovingPlatform) stay at their exported start position (D20).',
   'Destructible geometry is loaded intact (the start of a match).',
-  "EM2's base spawn pins sit about 100 m above the collision under them (the robot falls about 3.5 s; the mid-map Spearhead spawns land at once): whether the game drops robots from there or a spawn structure is missing from the collision export is unchecked.",
   'Lighting variant: the game picks one per match (a launch option); drive mode defaults to the heaviest weight (lighting= picks another).',
 ];
