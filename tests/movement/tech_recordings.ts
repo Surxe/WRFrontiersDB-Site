@@ -193,6 +193,8 @@ describe('wave dash (Tyr), through the fourth dash', () => {
 /**
  * G1b-firstjump-Loki-max-1 and G1b-bastion-firstjump-Loki-max-1 (readout
  * every 0.1 s): findings/gravity-scale-2026-12-01.md.
+ * The Bastion take is probably Siren legs (unconfirmed); its Jump Jet data
+ * equals Loki's.
  */
 describe('gravity scale of a new robot (Loki)', () => {
   it('is 1.2 while the first Jump is powered, 1.0 after and later', () => {
