@@ -2,6 +2,9 @@
  * The fuel gameplay resource: one `FSGameplayResource` entry of type Fuel in
  * WRF's `USResourceComponent` (`ASCharacter+0x1040`; findings step 5).
  *
+ * - Its maximum is the chassis's `FuelCapacity` at its level, not
+ *   BP_Character's `MaxValue` (D29: measured in the firing range, F1; the
+ *   native writer is unread).
  * - Starts full (`BeginPlay` `0x14567fe20`: `Value = MaxValue`).
  * - Regenerates a flat `RegenPerSecond` per second through its channel
  *   (pass-through: no talents or power-ups in the MVP) unless a regen

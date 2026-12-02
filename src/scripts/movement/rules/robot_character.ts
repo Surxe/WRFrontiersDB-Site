@@ -17,6 +17,7 @@ import type { Vec3 } from '../math/vec';
 import type { JetpackData } from '../data/jump_ability';
 import type { DashData } from '../data/dash_ability';
 import type { FuelResourceDefaults } from '../data/character';
+import type { ChassisLevel } from '../data/chassis_level';
 import type { ValueProvenance } from '../placeholders';
 import { Jetpack } from './abilities/jetpack';
 import { DashAbility } from './abilities/dash';
@@ -31,6 +32,13 @@ export interface MeshPoseSetup {
   settings: ChassisAnimSettings;
   pivot: Vec3;
 }
+
+/** Where the fuel maximum comes from: the chassis's `FuelCapacity` at its
+ * level (D29). */
+export type ChassisFuel = Pick<
+  ChassisLevel,
+  'moduleId' | 'level' | 'fuelCapacity'
+>;
 
 export interface AbilityInput {
   /** The jump input is held (the Jump Jet's activation-held flag). */
@@ -53,13 +61,13 @@ export class RobotCharacter {
     private readonly fuelDefaults: FuelResourceDefaults,
     jetpack: JetpackData,
     dash: DashData,
-    /** The chassis's FuelCapacity at its level, shown next to the maximum
-     * applied (D21); null when the data has none. */
-    private readonly chassisFuelCapacity: number | null = null,
+    /** The fuel maximum: the chassis's FuelCapacity at its level, in place
+     * of BP_Character's MaxValue (D29, firing range F1). */
+    private readonly chassisFuel: ChassisFuel,
     meshPose: MeshPoseSetup | null = null
   ) {
     this.fuel = new GameplayResource(
-      fuelDefaults.MaxValue,
+      chassisFuel.fuelCapacity,
       fuelDefaults.RegenPerSecond
     );
     this.jetpack = new Jetpack(movement, this.fuel, jetpack);
@@ -119,7 +127,7 @@ export class RobotCharacter {
       d.defaulted.length > 0
         ? `; absent, C++ defaults (0x14530da60): ${d.defaulted.join(', ')}`
         : '';
-    const capacity = this.chassisFuelCapacity;
+    const cf = this.chassisFuel;
     return [
       ...(this.meshPose?.provenance() ?? []),
       {
@@ -158,9 +166,9 @@ export class RobotCharacter {
       },
       {
         name: 'Fuel maximum',
-        value: `${f.MaxValue} for every chassis${capacity !== null && capacity !== f.MaxValue ? ` (chassis FuelCapacity here: ${capacity})` : ''}`,
-        source: 'assumed',
-        note: "BP_Character's MaxValue (D21): no code path applies the chassis FuelCapacity; unconfirmed until firing range F1",
+        value: `${cf.fuelCapacity} (chassis FuelCapacity at level ${cf.level})`,
+        source: 'finding',
+        note: `Module.json ${cf.moduleId} module_scalars FuelCapacity at level ${cf.level}, replacing BP_Character's MaxValue ${f.MaxValue}: measured, firing range F1 2026-11-29 (D29); the native writer is unread`,
       },
     ];
   }

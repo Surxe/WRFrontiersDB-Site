@@ -67,6 +67,7 @@ import { parseJetpack } from '../../src/scripts/movement/data/jump_ability';
 import { parseDash } from '../../src/scripts/movement/data/dash_ability';
 import {
   FLOOR,
+  chassisFuel,
   LOKI,
   chassisOn,
   readTable,
@@ -685,7 +686,7 @@ export function posedRobot(chassisId = LOKI): RobotCharacter {
     parseFuelResource(readTable('Character')),
     parseJetpack(readTable('Ability'), readTable('CharacterModule'), chassisId),
     parseDash(readTable('Ability'), readTable('CharacterModule'), chassisId),
-    null,
+    chassisFuel(chassisId),
     { settings: chassisAnimSettings(chassisId), pivot: pivotOf(chassisId) }
   );
   robot.respawn(location);
