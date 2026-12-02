@@ -37,6 +37,9 @@ export interface DriveSessionOptions {
   spawn: Vec3;
   spawnYaw?: number;
   mapId?: string;
+  /** The torso whose camera rig is used; default the chassis's own. */
+  torsoId?: string;
+  cameraRig?: 'side' | 'central';
 }
 
 export function driveSession(options: DriveSessionOptions): MovementSession {
@@ -69,6 +72,8 @@ export function driveSession(options: DriveSessionOptions): MovementSession {
     killZ: engine.killZ,
     values: engine.values,
     meshPose: { settings: chassisAnimSettings(options.chassisId), pivot },
+    torsoId: options.torsoId ?? null,
+    cameraRig: options.cameraRig,
   });
 }
 

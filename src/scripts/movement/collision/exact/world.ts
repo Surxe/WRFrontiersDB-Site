@@ -387,6 +387,11 @@ function quatMatrix(
   return m;
 }
 
+/** Line traces longer than this walk the ray in segments, cm. */
+const TRACE_SEGMENT_LENGTH = 5000;
+/** Added around each segment's box, cm. */
+const TRACE_SEGMENT_PAD = 1;
+
 export class ExactCollisionWorld implements CollisionWorld {
   private readonly solids: Solid[] = [];
   private readonly spheres: Sphere[] = [];
@@ -2623,7 +2628,18 @@ export class ExactCollisionWorld implements CollisionWorld {
     }
   }
 
-  private trace(start: Vec3, end: Vec3): QueryHit | null {
+  /**
+   * A ray longer than `segmentLength` gathers its candidates segment by
+   * segment (one box over a long diagonal ray covers much of the map) and
+   * stops once the best hit lies within the part walked. Every shape is
+   * still tested against the whole ray, so the hit time does not depend on
+   * the segments; a shorter ray is one segment.
+   */
+  private trace(
+    start: Vec3,
+    end: Vec3,
+    segmentLength = TRACE_SEGMENT_LENGTH
+  ): QueryHit | null {
     const ox = start.x;
     const oy = start.y;
     const oz = start.z;
@@ -2642,6 +2658,10 @@ export class ExactCollisionWorld implements CollisionWorld {
       Math.max(oy, end.y),
       Math.max(oz, end.z),
     ]);
+    const segments = Math.max(
+      1,
+      Math.ceil(Math.sqrt(dx * dx + dy * dy + dz * dz) / segmentLength)
+    );
     const triangle = (
       v: Float64Array,
       nx: number,
@@ -2670,7 +2690,7 @@ export class ExactCollisionWorld implements CollisionWorld {
         source = src();
       }
     };
-    this.bvh.query(qb[0], qb[1], qb[2], qb[3], qb[4], qb[5], (item) => {
+    const visit = (item: number): void => {
       const kind = this.itemKind[item];
       const ref = this.itemRef[item];
       if (kind === K_TRI) {
@@ -2841,7 +2861,22 @@ export class ExactCollisionWorld implements CollisionWorld {
           source = s.info.source;
         }
       }
-    });
+    };
+    for (let k = 0; k < segments; k++) {
+      if (segments > 1) {
+        const a = k / segments;
+        const b = (k + 1) / segments;
+        // Padded, so rounding leaves no gap between segments.
+        qb[0] = ox + Math.min(dx * a, dx * b) - TRACE_SEGMENT_PAD;
+        qb[1] = oy + Math.min(dy * a, dy * b) - TRACE_SEGMENT_PAD;
+        qb[2] = oz + Math.min(dz * a, dz * b) - TRACE_SEGMENT_PAD;
+        qb[3] = ox + Math.max(dx * a, dx * b) + TRACE_SEGMENT_PAD;
+        qb[4] = oy + Math.max(dy * a, dy * b) + TRACE_SEGMENT_PAD;
+        qb[5] = oz + Math.max(dz * a, dz * b) + TRACE_SEGMENT_PAD;
+      }
+      this.bvh.query(qb[0], qb[1], qb[2], qb[3], qb[4], qb[5], visit);
+      if (bestT <= (k + 1) / segments) break;
+    }
     if (!isFinite(bestT)) return null;
     const point = vec(ox + dx * bestT, oy + dy * bestT, oz + dz * bestT);
     const normal = vec(n[0], n[1], n[2]);

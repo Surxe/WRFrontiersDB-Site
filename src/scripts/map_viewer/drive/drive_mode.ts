@@ -3,7 +3,7 @@
  * collision export (`Maps/<Map>.collision.bin`, what the game's movement
  * capsule blocks on) into the exact collision world, then each frame steps
  * the movement session (src/scripts/movement/) with keyboard and mouse
- * input and draws its output: a capsule wireframe, a follow camera and a
+ * input and draws its output: a capsule wireframe, the torso's camera rig and a
  * debug overlay, the HUD (speed, fuel, spawn), and the chassis model (with
  * its hitboxes behind a toggle) posed as the game poses the visible mesh.
  * This is the only place the viewer and the simulation meet; the simulation
@@ -49,7 +49,8 @@ import type { InputState } from '../../movement/input/input_state';
 import type { ValueProvenance } from '../../movement/placeholders';
 import { BoundaryMesh } from './boundary_mesh';
 import { CapsuleMesh } from './capsule_mesh';
-import { placeFollowCamera } from './follow_camera';
+import { AimMarker, placeRigCamera } from './rig_camera';
+import { resolveTorso } from '../../movement/data/torso_camera';
 import { KeyboardMouseInput } from './keyboard_mouse';
 import { DEFAULT_CHASSIS, optionValues, type DriveOptions } from './options';
 import { DriveHud } from './hud';
@@ -176,6 +177,9 @@ export class DriveMode {
   private readonly overlay: DriveOverlay;
   private readonly hud: DriveHud;
   private readonly capsuleMesh: CapsuleMesh;
+  private readonly aimMarker = new AimMarker();
+  /** The viewer's own field of view, restored on dispose. */
+  private readonly viewerFov: number;
   private boundaryMesh: BoundaryMesh | null = null;
   /** The chassis model on the capsule (null until loaded, or without a
    * model). */
@@ -209,13 +213,24 @@ export class DriveMode {
     this.capsuleMesh = new CapsuleMesh(start.options.capsule);
     this.capsuleMesh.group.visible = false;
     ctx.scene.add(this.capsuleMesh.group);
+    ctx.scene.add(this.aimMarker.group);
+    this.viewerFov = ctx.camera.fov;
     this.input = new KeyboardMouseInput(ctx.canvas, {
       onTier: (index) => this.session?.setTierOverride(index),
       onRespawn: () => this.respawn(this.spawnIndex),
       onNextSpawn: () =>
         this.respawn((this.spawnIndex + 1) % Math.max(1, start.spawns.length)),
       onLockChange: () => this.wake(),
-      onToggleDetails: () => this.overlay.toggleDetails(),
+      onToggleDetails: () => {
+        this.overlay.toggleDetails();
+        this.wake();
+      },
+      onToggleCameraRig: () => {
+        const s = this.session;
+        if (!s) return;
+        s.setCameraRig(s.cameraRigKind === 'side' ? 'central' : 'side');
+        this.wake();
+      },
       onToggleHitboxes: () =>
         this.robotModel?.setHitboxes(!this.robotModel.hitboxesShown),
     });
@@ -258,6 +273,10 @@ export class DriveMode {
       characterModules,
       options.chassis ?? DEFAULT_CHASSIS
     );
+    const torsoId =
+      options.torso === null
+        ? null
+        : resolveTorso(characterModules, options.torso);
     const spawns = this.start.spawns;
     if (options.spawn !== null) {
       if (spawns.length === 0)
@@ -381,6 +400,8 @@ export class DriveMode {
         },
       ],
       meshPose: this.meshPoseSetup(chassisId, model),
+      torsoId,
+      cameraRig: options.camera,
     });
     this.input.lookAt(this.spawnYaw(this.spawnIndex));
     const drawsModel = model !== null && this.session.robot.meshPose !== null;
@@ -541,13 +562,10 @@ export class DriveMode {
       foot,
       floor.isWalkableFloor() ? floor.hitResult.impactNormal : null
     );
-    placeFollowCamera(
-      this.ctx.camera,
-      center,
-      m.capsule,
-      view.viewYaw,
-      view.viewPitch
-    );
+    // The game's camera at the drawn location (between fixed steps it
+    // differs from the one the aim was traced from).
+    placeRigCamera(this.ctx.camera, session.camera(center, input));
+    this.aimMarker.update(session.lastAim, center, this.overlay.detailsShown);
 
     const robot = session.robot;
     this.hud.update({
@@ -671,6 +689,10 @@ export class DriveMode {
     this.overlay.dispose();
     this.hud.dispose();
     this.capsuleMesh.dispose();
+    this.aimMarker.group.removeFromParent();
+    this.aimMarker.dispose();
+    this.ctx.camera.fov = this.viewerFov;
+    this.ctx.camera.updateProjectionMatrix();
     this.boundaryMesh?.dispose();
     this.boundaryMesh = null;
     this.robotModel?.dispose();

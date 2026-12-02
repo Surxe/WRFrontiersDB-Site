@@ -10,7 +10,7 @@
  * most MaxSimulationTimeStep. A fixed step (with interpolation) is available for
  * experiments.
  */
-import { lerp, type Vec3 } from './math/vec';
+import { lerp, sub, type Vec3 } from './math/vec';
 import { parseChassis } from './data/chassis';
 import { parseChassisLevel, type ChassisLevel } from './data/chassis_level';
 import { parseMovementType, type MovementType } from './data/movement_type';
@@ -20,7 +20,17 @@ import type { FuelResourceDefaults } from './data/character';
 import type { Capsule, CollisionWorld, QueryStats } from './collision/world';
 import type { StockParams } from './engine/stock_params';
 import { fixupDeltaSeconds } from './engine/world_tick';
-import { aimVector, inputVector, type InputState } from './input/input_state';
+import { inputVector, type InputState } from './input/input_state';
+import {
+  chassisTorso,
+  parseTorsoCamera,
+  torsoName,
+  type CameraRig,
+  type CameraRigKind,
+  type TorsoCamera,
+} from './data/torso_camera';
+import { placeCamera, type CameraPlacement } from './camera/spring_arm';
+import { traceAim, type AimTrace } from './camera/aim_trace';
 import { FixedStep } from './sim/fixed_step';
 import {
   blendForMobility,
@@ -67,6 +77,12 @@ export interface SessionOptions {
   values: readonly ValueProvenance[];
   /** The visible mesh's pose inputs; null or absent: no model posed. */
   meshPose?: MeshPoseSetup | null;
+  /** The torso whose camera rig places the camera (a CharacterModule
+   * id); null or absent: the chassis's own torso. */
+  torsoId?: string | null;
+  /** Which of the torso's rigs: the shoulder camera (`side`, the game's
+   * default view) or the centre camera; absent: `side`. */
+  cameraRig?: CameraRigKind;
 }
 
 export interface FrameStats {
@@ -93,6 +109,11 @@ export class MovementSession {
   private previous: Vec3;
   /** Where respawns go (the spawn pin chosen last). */
   private spawn: { location: Vec3; yaw: number };
+  readonly torsoCamera: TorsoCamera;
+  private rigKind: CameraRigKind;
+  /** The camera and aim trace of the last update (null before the first). */
+  lastCamera: CameraPlacement | null = null;
+  lastAim: AimTrace | null = null;
 
   constructor(private readonly options: SessionOptions) {
     const chassis = parseChassis(options.characterModules, options.chassisId);
@@ -117,6 +138,15 @@ export class MovementSession {
       options.characterModules,
       options.chassisId
     );
+    const torsoId =
+      options.torsoId ??
+      chassisTorso(options.characterModules, options.chassisId);
+    if (!torsoId) {
+      throw new Error(`${options.chassisId}: no torso of its own; pick one`);
+    }
+    this.torsoCamera = parseTorsoCamera(options.characterModules, torsoId);
+    this.rigKind = options.cameraRig ?? 'side';
+    this.rig(); // fails loudly for a torso without that rig
     this.movement = new TunedCharacterMovement(
       options.collision,
       options.capsule,
@@ -180,16 +210,59 @@ export class MovementSession {
     this.movement.setTuning(this.tuning());
   }
 
+  /** The camera rig in use. */
+  rig(): CameraRig {
+    const rig = this.torsoCamera[this.rigKind];
+    if (!rig) {
+      throw new Error(`${this.torsoCamera.id}: no ${this.rigKind} camera rig`);
+    }
+    return rig;
+  }
+
+  get cameraRigKind(): CameraRigKind {
+    return this.rigKind;
+  }
+
+  /** Switch between the shoulder and the centre camera (ignored when the
+   * torso lacks that rig). */
+  setCameraRig(kind: CameraRigKind): void {
+    if (this.torsoCamera[kind]) this.rigKind = kind;
+  }
+
+  /** The camera for a pawn root at `location` (drive mode draws it at the
+   * rendered location), probe included. */
+  camera(location: Vec3, input: InputState): CameraPlacement {
+    return placeCamera(
+      location,
+      { pitch: input.viewPitch, yaw: input.viewYaw },
+      this.rig(),
+      this.options.collision
+    );
+  }
+
   /** Simulate `frameSeconds` with this frame's input. */
   update(frameSeconds: number, input: InputState): FrameStats {
     const began = performance.now();
     // The input handler runs before the movement tick: the mode it sees is
     // the one the last update left (falling: the view's pitch counts).
     const direction = inputVector(input, this.movement.isFalling());
+    // The aim point: the character's Tick traces from the camera before
+    // Super::Tick, once per frame; it is taken from the location the last
+    // update left (its order against the movement tick is unread).
+    const here = this.movement.location;
+    const camera = this.camera(here, input);
+    const aim = traceAim(
+      this.options.collision,
+      camera.location,
+      camera.forward,
+      here
+    );
+    this.lastCamera = camera;
+    this.lastAim = aim;
     const abilities = {
       jump: input.jump,
       dash: input.dash,
-      aim: aimVector(input),
+      aim: sub(aim.point, here),
     };
     // UCharacterMovementComponent::TickComponent checks CheckStillInWorld
     // before moving: below KillZ the pawn falls out of the world. The game
@@ -251,12 +324,60 @@ export class MovementSession {
     return [
       ...this.movement.provenance(),
       ...this.robot.provenance(),
+      ...this.cameraValues(),
       ...this.options.values,
       {
         name: 'Below KillZ',
         value: 'respawn',
         source: 'assumed',
         note: "UE's FellOutOfWorld destroys the robot; what WRF does next (death, respawn timer) is not modelled",
+      },
+    ];
+  }
+
+  private cameraValues(): ValueProvenance[] {
+    const torso = this.torsoCamera;
+    const rig = this.rig();
+    const own = this.options.torsoId == null;
+    const cam = this.lastCamera;
+    const aim = this.lastAim;
+    const o = rig.socketOffset;
+    const t = rig.targetOffset;
+    return [
+      {
+        name: 'Torso',
+        value: `${torsoName(torso.id) ?? torso.id}${own ? " (the chassis's own)" : ''}`,
+        source: own ? 'placeholder' : 'data',
+        note: own
+          ? "no torso chosen: the chassis's own torso stands in for the build (torso= picks one)"
+          : `torso= choice, CharacterModule.json ${torso.id}`,
+      },
+      {
+        name: 'Camera rig',
+        value: `${this.rigKind === 'side' ? 'shoulder (Camera3PSide)' : 'centre (Camera3PCentral)'}: arm ${rig.targetArmLength}, socket (${o.x}, ${o.y}, ${o.z}), target offset (${t.x}, ${t.y}, ${t.z})${cam ? `; now arm ${cam.armLength.toFixed(0)}, socket Z ${cam.socketOffset.z.toFixed(0)}${cam.probeHit ? ', probe hit' : ''}` : ''}`,
+        source: 'data',
+        note: `CharacterModule.json ${torso.id}.camera_parameters, curves ${rig.curveIds.join(', ')}; placed as the stock spring arm (WRF 0x1454098a0); V switches rigs`,
+      },
+      {
+        name: 'Camera pitch curves',
+        value:
+          'arm length + ArmLengthPitchModifier(pitch), socket Z + ArmSocketOffsetZPitchModifier(pitch)',
+        source: 'assumed',
+        note: 'the composition is inferred from the curve names; the code that evaluates them (and which pitch it uses) is unread',
+      },
+      {
+        name: 'Field of view',
+        value: '90 degrees horizontal',
+        source: 'finding',
+        note: 'stock APlayerCameraManager::DefaultFOV, not overridden (findings/aim-point-and-camera.md)',
+      },
+      {
+        name: 'Aim point',
+        value: aim
+          ? `${aim.hit ? 'hit' : 'no hit, trace end'} at ${(Math.hypot(...Object.values(sub(aim.point, this.movement.location))) / 100).toFixed(1)} m from the capsule`
+          : 'traced every update',
+        source: 'finding',
+        note: "STargetComponent::CalculateTarget (0x14567c710): a line trace along the camera view from the robot's depth to 2 km; the dash aims at it (findings/aim-point-and-camera.md)",
       },
     ];
   }

@@ -20,6 +20,7 @@ import {
   type ValueProvenance,
 } from './placeholders';
 import { ABILITY_KNOWN_GAPS } from './rules/abilities/known_gaps';
+import { CAMERA_KNOWN_GAPS } from './camera/known_gaps';
 import { MESH_POSE_KNOWN_GAPS } from './rules/mesh_pose/mesh_pose';
 import { RULES_KNOWN_GAPS } from './rules/tuned_movement';
 
@@ -43,6 +44,7 @@ export function layerGaps(robotModel = true): KnownGapGroup[] {
   return [
     { title: 'Rules', items: RULES_KNOWN_GAPS },
     { title: 'Jump Jet, dash and fuel', items: ABILITY_KNOWN_GAPS },
+    { title: 'Camera and aim', items: CAMERA_KNOWN_GAPS },
     ...(robotModel
       ? [{ title: 'Robot model', items: MESH_POSE_KNOWN_GAPS }]
       : []),
