@@ -19,6 +19,7 @@ import {
 } from '../../src/scripts/movement/camera/aim_trace';
 import {
   CameraSpring,
+  dampingGain,
   restingArm,
 } from '../../src/scripts/movement/camera/camera_spring';
 import { parseCameraSpring } from '../../src/scripts/movement/data/camera_spring';
@@ -241,7 +242,9 @@ function airDash(pitch: number, wait: number, focusM: number | null = null) {
   for (let i = 0; i < 30; i++) s.update(1 / 60, view);
   s.movement.params.gravityScale = 1; // a later jump (G1, G2)
   let peak = 0;
-  for (let f = 0; f < 400; f++) {
+  let frames = -1;
+  const cameraHeights: number[] = [];
+  for (let f = 0; f < wait + 200; f++) {
     if (focusM !== null)
       s.focus = addScaled(
         s.movement.location,
@@ -253,10 +256,12 @@ function airDash(pitch: number, wait: number, focusM: number | null = null) {
       jump: f < 3,
       dash: f >= wait && f < wait + 3,
     });
-    if (f <= wait) continue;
+    cameraHeights.push(s.lastCamera!.location.z);
+    if (f <= wait || frames >= 0) continue;
     peak = Math.max(peak, size(s.movement.velocity) * 0.036);
-    if (!s.movement.isFalling()) return { frames: f - wait, peak };
+    if (!s.movement.isFalling()) frames = f - wait;
   }
+  if (frames >= 0) return { frames, peak, cameraHeights };
   throw new Error('did not land');
 }
 
@@ -326,6 +331,81 @@ describe('D1b air dashes', () => {
     expect(Math.abs(airDash(p, wait, focus).frames - land)).toBeLessThanOrEqual(
       5
     );
+  });
+
+  // Camera height over the floor, m, at frames after Shift, from the lane's
+  // 10 m grid (findings/data/d1b-camera-track-2026-12-02.json).
+  it.each<[string, number, number, number | null, number[][]]>([
+    [
+      '20.1',
+      -5.9,
+      85,
+      445,
+      [
+        [30, 31.6],
+        [45, 32.3],
+        [60, 32.0],
+        [75, 29.9],
+        [90, 26.3],
+        [120, 17.6],
+      ],
+    ],
+    [
+      '40.1',
+      -13.5,
+      83,
+      583,
+      [
+        [30, 32.5],
+        [45, 32.1],
+        [60, 29.9],
+        [75, 26.2],
+        [90, 20.8],
+        [120, 16.5],
+      ],
+    ],
+    [
+      '70.1',
+      -40.4,
+      84,
+      null,
+      [
+        [30, 34.0],
+        [45, 31.3],
+        [60, 24.8],
+        [75, 21.1],
+        [90, 20.4],
+        [120, 18.6],
+      ],
+    ],
+    [
+      '80.2',
+      -56.2,
+      81,
+      null,
+      [
+        [30, 33.2],
+        [45, 28.6],
+        [60, 23.2],
+        [75, 21.7],
+        [90, 20.0],
+        [120, 18.9],
+      ],
+    ],
+  ])(
+    '%s: the camera height follows the recording',
+    (_, p, wait, focus, pts) => {
+      const heights = airDash(p, wait, focus).cameraHeights;
+      for (const [f, h] of pts)
+        expect(Math.abs(heights[wait + f] / 100 - h)).toBeLessThan(1.5);
+    }
+  );
+
+  it('damping gain: 1 to 15000 cm/s2, then towards 2', () => {
+    expect(dampingGain(15000)).toBe(1);
+    expect(dampingGain(15001)).toBeCloseTo(1, 4);
+    expect(dampingGain(45000)).toBeCloseTo(2 / (1 + Math.exp(-1)), 6);
+    expect(dampingGain(1e7)).toBeCloseTo(2, 6);
   });
 
   it('a focused actor far away makes the aim follow the view', () => {

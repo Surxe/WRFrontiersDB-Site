@@ -4,8 +4,8 @@
  * Sources: findings/aim-point-and-camera.md ("Still to read").
  */
 export const CAMERA_KNOWN_GAPS: readonly string[] = [
-  "Aim against the recordings: firing range D1b's 14 air dashes land within 5 frames and drift sideways as recorded (findings/d1b-lane-floor-2026-12-02.md), with the focus distance of felt 20 to 50 taken from the recorded readout. The camera sits 1 to 5 m too high in the descent after the dash starts (the aim is already latched).",
-  'Camera spring (findings/camera-spring-2026-12-02.md): the velocity damping limit above a relative acceleration of 15000 cm/s2 (a logistic) is not modelled; the spring frame is taken as the view yaw and its velocity as world space; when it runs against the movement update is unread.',
+  "Aim against the recordings: firing range D1b's 14 air dashes land within 5 frames and drift sideways as recorded (findings/d1b-lane-floor-2026-12-02.md), with the focus distance of felt 20 to 50 taken from the recorded readout. The camera's height follows the recordings within 0.2 to 0.8 m rms per dash.",
+  'Camera spring (findings/camera-spring-2026-12-02.md): the spring frame is taken as the view yaw and its velocity as world space; when it runs against the movement update is unread.',
   'Rotation lag: the game turns it on (CameraRotationLagSpeed 50); the camera here turns with the view at once.',
   "Probe: the arm sweeps BP_Character's ProbeSize sphere (100 cm) against the collision world (what a robot's capsule blocks on); the arm's ProbeChannel is unread, so what stops the camera in game may differ. The sweep's start is taken as the arm's origin.",
   "Aim trace channel: the line trace runs against the collision world as it is (what a robot's capsule blocks on); the trace channel's value and its ignore set beyond the own robot are unread. Robots, drones and destructibles are not in the world.",
