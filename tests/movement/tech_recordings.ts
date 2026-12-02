@@ -35,8 +35,11 @@ const FLOOR = 6765;
 interface Setup {
   chassisId: string;
   torsoId: string;
-  gravityScale: number;
+  /** A jump before the take: the robot is used, gravity scale 1.0. */
+  priorJump?: boolean;
   priorDash?: boolean;
+  /** Default `side`, the right shoulder: both takes' camera. */
+  cameraRig?: 'side' | 'central';
   /** Dash activation frames (the HUD icon); else the Shift keys plus LAG. */
   dashes?: number[];
   /** [first frame, last frame, focused distance in m]. */
@@ -53,6 +56,7 @@ function run(take: Take, setup: Setup) {
     spawn: vec(0, 0, FLOOR + 715.5),
     spawnYaw: 90,
     mapId: 'FiringRange',
+    cameraRig: setup.cameraRig ?? 'side',
   });
   const look = (f: number) => ({
     viewPitch: take.view[f][0],
@@ -63,12 +67,17 @@ function run(take: Take, setup: Setup) {
     for (let i = 0; i < n; i++) s.update(1 / 60, input);
   };
   wait(180);
+  if (setup.priorJump) {
+    wait(3, { ...rest, jump: true });
+    wait(600);
+  }
   if (setup.priorDash) {
     wait(3, { ...rest, forward: 1, dash: true });
     wait(597, { ...rest, forward: 1 });
     wait(1500);
   }
-  s.movement.params.gravityScale = setup.gravityScale;
+  // Nothing writes the gravity scale here: the Jump Jet does.
+  const gravityAtStart = s.movement.params.gravityScale;
   const down = (key: string, f: number) =>
     (take.keys[key] ?? []).some(([a, b]) => f - LAG >= a && f - LAG <= b);
   const kmh: number[] = [];
@@ -103,6 +112,7 @@ function run(take: Take, setup: Setup) {
   }
   const errors = take.readout.map(([f, v]) => kmh[f] - v);
   return {
+    gravityAtStart,
     kmh,
     landings,
     travel,
@@ -114,12 +124,13 @@ function run(take: Take, setup: Setup) {
 const surf: Setup = {
   chassisId: 'BP_Module_Loki_Chassis.0',
   torsoId: 'BP_Module_Kernel_Torso.0',
-  gravityScale: 1,
+  priorJump: true,
 };
 
 describe('surf (Loki)', () => {
   it('keeps its speed as recorded after an earlier ground dash', () => {
     const r = run(TECHS.surf, { ...surf, priorDash: true });
+    expect(r.gravityAtStart).toBe(1);
     // The air phase, the slow part before; the push (3 km/h per frame) and
     // the landing brake also carry the input timing (1 to 3 frames).
     TECHS.surf.readout.forEach(([f], i) => {
@@ -140,7 +151,8 @@ describe('wave dash (Tyr), through the fourth dash', () => {
   const r = run(TECHS.wave, {
     chassisId: 'BP_Module_Tyr_Chassis.0',
     torsoId: 'BP_Module_Pursuer_Torso.0',
-    gravityScale: 1.2, // a new robot: the first landing (227 to 231)
+    // A new robot (1.2 until its first Jump's power ends): the first
+    // landing, 227 to 231, fits only that.
     dashes: [219, 321, 473, 609],
     focus: [
       [0, 230, 1009],
@@ -148,6 +160,10 @@ describe('wave dash (Tyr), through the fourth dash', () => {
       [468, 473, 312],
       [604, 609, 166],
     ],
+  });
+
+  it('starts as a new robot', () => {
+    expect(r.gravityAtStart).toBe(Math.fround(1.2));
   });
 
   it('ratchets up as recorded', () => {
@@ -171,5 +187,49 @@ describe('wave dash (Tyr), through the fourth dash', () => {
   it('covers the floor markers as recorded', () => {
     // 100 m at about frame 390, 400 m at about 645 (+-15 frames each).
     expect(Math.abs(r.travel[645] - r.travel[390] - 300)).toBeLessThan(35);
+  });
+});
+
+/**
+ * G1b-firstjump-Loki-max-1 and G1b-bastion-firstjump-Loki-max-1 (readout
+ * every 0.1 s): findings/gravity-scale-2026-12-01.md.
+ */
+describe('gravity scale of a new robot (Loki)', () => {
+  it('is 1.2 while the first Jump is powered, 1.0 after and later', () => {
+    const set = emptyColliderSet();
+    set.hulls.push(box([-3e5, -3e5, -1000], [3e5, 3e5, 0]));
+    const s = driveSession({
+      world: new ExactCollisionWorld(set),
+      chassisId: 'BP_Module_Loki_Chassis.0',
+      spawn: vec(0, 0, 715.5),
+      mapId: 'FiringRange',
+    });
+    for (let i = 0; i < 120; i++) s.update(1 / 60, NO_INPUT);
+    // [measured peak km/h, airtime s], range and Bastion.
+    const measured = [
+      { scale: Math.fround(1.2), peak: [42, 43], air: [3.23, 3.23] },
+      { scale: 1, peak: [53, 54], air: [3.68, 3.73] },
+    ];
+    for (const m of measured) {
+      let peak = 0;
+      let off = -1;
+      let land = -1;
+      for (let f = 0; f < 400; f++) {
+        s.update(1 / 60, { ...NO_INPUT, jump: f < 3 });
+        const vz = s.movement.velocity.z;
+        if (s.robot.jetpack.state === 'jump')
+          expect(s.movement.params.gravityScale).toBe(m.scale);
+        else if (off >= 0) expect(s.movement.params.gravityScale).toBe(1);
+        peak = Math.max(peak, vz * 0.036);
+        if (off < 0 && vz > 1) off = f;
+        if (off >= 0 && land < 0 && f > off + 60 && !s.movement.isFalling())
+          land = f;
+      }
+      const air = (land - off) / 60;
+      expect(peak).toBeGreaterThan(m.peak[0] - 2);
+      expect(peak).toBeLessThan(m.peak[1] + 2);
+      expect(air).toBeGreaterThan(m.air[0] - 0.05);
+      expect(air).toBeLessThan(m.air[1] + 0.05);
+    }
   });
 });

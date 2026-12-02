@@ -12,7 +12,7 @@
  * ability ticks.
  */
 export const ABILITY_KNOWN_GAPS: readonly string[] = [
-  "Gravity scale before any jump: BP_Character's 1.2, after a Jump or Fly exit the native 1.0, as the code says; neither is measured (firing range G1, G2). Tap-jump airtime is 3.30 s if 1.2 applies before the jump, 3.76 s if 1.0 throughout (J1).",
+  "Gravity scale: a new robot starts at BP_Character's 1.2 and keeps it while its first Jump is powered; the Jump or Fly exit writes 1.0, which stays (measured, firing range G1 and G1b and Bastion, findings/gravity-scale-2026-12-01.md: first tap jump 3.23 s, later ones 3.68 to 3.73 s). The exit comes one update after the thrust ends (code), too short for the recordings to show.",
   "Fuel maximum: the chassis FuelCapacity at its level is measured (firing range F1, D29: Loki 17, Artemis 27, Siren 30 at level 13), but the native code that writes it into the fuel resource's MaxValue (from SModuleChassis::GetFuelCapacity) is unread; step 5's static search missed it. Whether anything else feeds that writer (gear, talents) is unknown.",
   'Fuel regeneration 0.8/s is the Blueprint default; the refill time (F2) confirms it. Talents, power-ups and fuel module stats (RegenPerSecondChannel, Overfill, the UsageFuelCost stat channel at ASCharacter+0xa58) are not modelled: the channels pass values through.',
   "The jump input: held Space sets the ability's activation-held flag (+0x290) while down; the ability input binding that sets and clears it in game was not traced.",
