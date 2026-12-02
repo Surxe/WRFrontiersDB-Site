@@ -10,7 +10,7 @@ export const CAMERA_KNOWN_GAPS: readonly string[] = [
   "Probe: the arm sweeps BP_Character's ProbeSize sphere (100 cm) against the collision world (what a robot's capsule blocks on); the arm's ProbeChannel is unread, so what stops the camera in game may differ. The sweep's start is taken as the arm's origin.",
   "Aim trace channel: the line trace runs against the collision world as it is (what a robot's capsule blocks on); the trace channel's value and its ignore set beyond the own robot are unread. Robots, drones and destructibles are not in the world.",
   "Aim trace start: BaseEyeHeight is taken as stock ACharacter's 64 cm; WRF's value is unread.",
-  "Aim convergence: with a focused actor the point moves along the aim to that actor's distance (bConvergeOnFocusTargetDistance, ported); which actor the game focuses, and when, is unread, and drive mode has none.",
+  "Aim convergence: with a focused actor the point moves along the aim to that actor's distance (ported). The game focuses the visible enemy (friend) nearest the crosshair within 0.1 (0.05) of the viewport width, kept to 0.3 (findings/focus-target-2026-12-02.md); drive mode has no other robots, so nothing is focused.",
   "Aim extras: the optional extra rotation from a settings object (flag +0x90, likely aim assist) and the artillery camera's longer trace (ArtilleryCameraHeight) are not ported.",
   "Aim timing: the point is traced once per frame from the location the previous update left; the game traces in the character's Tick before Super::Tick, and its order against the movement update is unread (at most one frame).",
   "Aim on the server: whether the server uses the owning client's replicated point (the four callers of 0x145696440) is unread.",
