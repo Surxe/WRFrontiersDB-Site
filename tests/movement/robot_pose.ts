@@ -30,6 +30,7 @@ import { parseDash } from '../../src/scripts/movement/data/dash_ability';
 import type { ModuleModel } from '../../src/types/model';
 import {
   FLOOR,
+  chassisFuel,
   LOKI,
   chassisOn,
   readTable,
@@ -60,7 +61,7 @@ function robot(): RobotCharacter {
     parseFuelResource(readTable('Character')),
     parseJetpack(readTable('Ability'), readTable('CharacterModule'), LOKI),
     parseDash(readTable('Ability'), readTable('CharacterModule'), LOKI),
-    null,
+    chassisFuel(LOKI),
     { settings: chassisAnimSettings(LOKI), pivot }
   );
   r.respawn(location);

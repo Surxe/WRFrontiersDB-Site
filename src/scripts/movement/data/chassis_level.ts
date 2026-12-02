@@ -1,5 +1,6 @@
 /**
- * A chassis's per-level movement stats, `Mobility` and `MaxSpeed`, from
+ * A chassis's per-level movement stats, `Mobility`, `MaxSpeed` and
+ * `FuelCapacity`, from
  * `Objects/Module.json`: the module that mounts the chassis
  * (`character_module_mounts`), `module_scalars.levels.variables[Level - 1]`.
  * Outside the level table the scaler's `default_scalars` apply, where no
@@ -17,10 +18,10 @@ export interface ChassisLevel {
   /** cm/s. */
   maxSpeed: number;
   /** The chassis's `FuelCapacity` at this level (`SModuleChassis::
-   * GetFuelCapacity`: the level, else the scaler's default); null when
-   * neither has one. Not applied: the fuel maximum is BP_Character's
-   * (D21) until firing-range F1. */
-  fuelCapacity: number | null;
+   * GetFuelCapacity` `0x14551d5c0`: the level, else the scaler's default):
+   * the fuel resource's maximum (D29, firing range F1 2026-11-29). Every
+   * two-legged chassis has one at every level. */
+  fuelCapacity: number;
   /** Where the numbers came from. */
   source: 'levels' | 'default_scalars';
 }
@@ -68,8 +69,10 @@ export function parseChassisLevel(
     throw new Error(`${moduleId}: no MaxSpeed at level ${at} (${source})`);
   }
   const mobility = typeof from.Mobility === 'number' ? from.Mobility : 0;
-  const capacity = from.FuelCapacity ?? defaults.FuelCapacity;
-  const fuelCapacity = typeof capacity === 'number' ? capacity : null;
+  const fuelCapacity = from.FuelCapacity ?? defaults.FuelCapacity;
+  if (typeof fuelCapacity !== 'number') {
+    throw new Error(`${moduleId}: no FuelCapacity at level ${at} (${source})`);
+  }
   return {
     moduleId,
     level: at,

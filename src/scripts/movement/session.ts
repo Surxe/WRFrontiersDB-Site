@@ -129,7 +129,7 @@ export class MovementSession {
       options.fuel,
       this.jetpack,
       this.dash,
-      this.chassisLevel.fuelCapacity,
+      this.chassisLevel,
       options.meshPose ?? null
     );
     this.spawn = { location: options.spawn, yaw: options.spawnYaw ?? 0 };
