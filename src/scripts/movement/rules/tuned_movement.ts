@@ -73,7 +73,7 @@ export const UNAPPLIED: readonly UnappliedField[] = [
  * H list and the console, never filled in by estimate.
  */
 export const RULES_KNOWN_GAPS: readonly string[] = [
-  'Wall-hit slowdown values wait on firing-range W1 (the curve and no server override of Movement.DefaultMoveAlongFloor) and W2 (the snap to face the slide when walking backwards into a wall).',
+  'Wall-hit slowdown: measured for Loki at top speed (firing range W1, 0.5 to 55 degrees from the normal: hit and recovery within 2 km/h, tests/movement/wall_recordings.ts); other chassis follow the exported curves unmeasured. W2 (the snap to face the slide) is confirmed by eye only.',
   "Wall-hit slowdown on vertical walls: UE often takes StepUp's path where the port slides (engine gap, parallel contacts, D23/D25); the slowdown still applies (the foot ends within 1 cm) but its direction follows the port's slide.",
   "CalcVelocity's integrate limit is ported as the finding writes it (|V| > MaxInputSpeed); stock uses IsExceedingMaxSpeed's 1 % tolerance there. Not re-read.",
   "GetMaxSpeed's slope bonus is also gated on `FUN_1455956a0` returning false (unread); the port takes it as false.",
