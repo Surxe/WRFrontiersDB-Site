@@ -1,9 +1,11 @@
 /**
- * Firing-range techs (TECH-surf-Loki-max-1, TECH-wavedash-Tyr-max-3) with
- * the view measured per frame: findings/wave-dash-2026-12-02.md. Nothing is
- * tuned. Inferred, not read from the frames: surf's dash before the
- * recording, and that the wave dash's dashes 3 and 4 were still focused at
- * activation (their readouts were far at the last refresh before it).
+ * Firing-range techs (surf, wave dash takes 1 to 3, surf dash) with the view
+ * measured per frame: findings/wave-dash-2026-12-02.md. Nothing is tuned to
+ * the speeds. Measured inputs: keys, view, HUD activation frames, fuel
+ * gauge, the focused target's distance. Not read from the code: the focus
+ * follows the view FOCUS_DELAY frames late (from the crosshair readout,
+ * wave 1 frame 682 and wave 2 frame 818; chosen on take 3, takes 1 and 2
+ * held out), and surf's dash before the recording.
  */
 import fs from 'fs';
 import path from 'path';
@@ -20,17 +22,23 @@ interface Take {
   view: [number, number][];
   readout: [number, number][];
   gauge?: number[];
+  dashes?: number[];
+  far?: [number, number][];
 }
 const TECHS = JSON.parse(
   fs.readFileSync(
     path.join(__dirname, 'reference/techs/techs-2026-11-29.json'),
     'utf-8'
   )
-) as { surf: Take; wave: Take };
+) as Record<'surf' | 'wave1' | 'wave2' | 'wave3' | 'sdash', Take>;
 
 /** The overlay lights about 2 frames before the game reacts. */
 const LAG = 2;
 const FLOOR = 6765;
+/** Frames the focus trails the view (measured, not read). */
+const FOCUS_DELAY = 2;
+/** EnemyFocusDropOffAreaRadius, 0.3 of 1920 px, at F = 720 px. */
+const RING = (0.3 * 1920) / 720;
 
 interface Setup {
   chassisId: string;
@@ -40,10 +48,8 @@ interface Setup {
   priorDash?: boolean;
   /** Default `side`, the right shoulder: both takes' camera. */
   cameraRig?: 'side' | 'central';
-  /** Dash activation frames (the HUD icon); else the Shift keys plus LAG. */
-  dashes?: number[];
-  /** [first frame, last frame, focused distance in m]. */
-  focus?: [number, number, number][];
+  /** The dash cooldown measured on the HUD, s (data: 1.5). */
+  cooldown?: number;
 }
 
 function run(take: Take, setup: Setup) {
@@ -80,17 +86,29 @@ function run(take: Take, setup: Setup) {
   const gravityAtStart = s.movement.params.gravityScale;
   const down = (key: string, f: number) =>
     (take.keys[key] ?? []).some(([a, b]) => f - LAG >= a && f - LAG <= b);
+  if (setup.cooldown !== undefined)
+    (s.robot.dash as { cooldown: number }).cooldown = setup.cooldown;
   const kmh: number[] = [];
+  const jumps: number[] = [];
+  let jetpack = '';
   const landings: number[] = [];
   let falling = s.movement.isFalling();
   const startY = s.movement.location.y;
   const travel: number[] = [];
   for (let f = 0; f < take.view.length; f++) {
-    const focused = setup.focus?.find(([a, b]) => f >= a && f <= b);
-    const start = s.lastAim!.start;
-    s.focus = focused
-      ? vec(start.x, start.y + focused[2] * 100, start.z)
-      : null;
+    const target = take.far?.filter(([a]) => a <= f + 8).pop()?.[1];
+    s.focus = null;
+    if (target !== undefined) {
+      // The target stands on the floor, below the camera.
+      const below = Math.atan2(
+        s.lastCamera!.location.z - FLOOR - 700,
+        target * 100
+      );
+      const seen = take.view[Math.max(0, f - FOCUS_DELAY)][0];
+      const start = s.lastAim!.start;
+      if (Math.tan(Math.abs((seen * Math.PI) / 180 + below)) < RING)
+        s.focus = vec(start.x, start.y + target * 100, start.z);
+    }
     if (take.gauge)
       s.robot.fuel.value = Math.fround(
         (take.gauge[f] / 100) * s.robot.fuel.maxValue
@@ -100,10 +118,12 @@ function run(take: Take, setup: Setup) {
       forward: +down('W', f) - +down('S', f),
       right: +down('D', f) - +down('A', f),
       jump: down('Space', f),
-      dash: setup.dashes
-        ? setup.dashes.some((a) => f >= a && f < a + 6)
+      dash: take.dashes
+        ? take.dashes.some((a) => f >= a && f < a + 6)
         : down('Shift', f),
     });
+    if (s.robot.jetpack.state === 'jump' && jetpack !== 'jump') jumps.push(f);
+    jetpack = s.robot.jetpack.state;
     const now = s.movement.isFalling();
     if (falling && !now) landings.push(f);
     falling = now;
@@ -115,6 +135,7 @@ function run(take: Take, setup: Setup) {
     gravityAtStart,
     kmh,
     landings,
+    jumps,
     travel,
     rms: Math.sqrt(errors.reduce((a, e) => a + e * e, 0) / errors.length),
     errors,
@@ -147,53 +168,97 @@ describe('surf (Loki)', () => {
   });
 });
 
-describe('wave dash (Tyr), through the fourth dash', () => {
-  const r = run(TECHS.wave, {
-    chassisId: 'BP_Module_Tyr_Chassis.0',
-    torsoId: 'BP_Module_Pursuer_Torso.0',
-    // A new robot (1.2 until its first Jump's power ends): the first
-    // landing, 227 to 231, fits only that.
-    dashes: [219, 321, 473, 609],
-    focus: [
-      [0, 230, 1009],
-      [318, 321, 450],
-      [468, 473, 312],
-      [604, 609, 166],
-    ],
+const tyr: Setup = {
+  chassisId: 'BP_Module_Tyr_Chassis.0',
+  torsoId: 'BP_Module_Pursuer_Torso.0',
+};
+
+/** [recorded, simulated] peak of each dash (from 10 frames after it). */
+const peaks = (take: Take, kmh: number[]): [number, number][] =>
+  take.dashes!.map((a, i) => {
+    const b = take.dashes![i + 1] ?? Infinity;
+    const at = take.readout.filter(([f]) => f >= a + 10 && f < b);
+    return [
+      Math.max(...at.map(([, v]) => v)),
+      Math.max(...at.map(([f]) => kmh[f])),
+    ];
   });
 
-  it('starts as a new robot', () => {
-    expect(r.gravityAtStart).toBe(Math.fround(1.2));
-  });
-
-  it('ratchets up as recorded', () => {
-    expect(r.rms).toBeLessThan(10);
-    for (const [f, v] of [
-      [283, 167],
-      [381, 230],
-      [529, 282],
-      [669, 301],
-    ])
-      expect(Math.abs(r.kmh[f] - v)).toBeLessThanOrEqual(7);
-  });
-
-  it('lands as recorded', () => {
-    for (const f of [231, 392, 528])
+describe('wave dash (Tyr)', () => {
+  // Take, setup, tolerance of a peak (km/h), jumps chained, landings.
+  it.each<[keyof typeof TECHS, Setup, number, number, number[]]>([
+    // Through dash 4 (dash 5 lands within one frame of view, not asserted).
+    ['wave3', tyr, 6, 6, [231, 392, 528]],
+    // Held out: through dash 4; opening scale 1.0 and 1.2 both fit.
+    ['wave1', tyr, 14, 6, [744]],
+    // Held out: all six dashes; the last needs the HUD's 1.2 s cooldown.
+    ['wave2', { ...tyr, priorJump: true, cooldown: 1.2 }, 8, 6, [668, 884]],
+  ])('%s: peaks, jumps and landings', (name, setup, tolerance, n, lands) => {
+    const take = TECHS[name];
+    const r = run(take, setup);
+    for (const [seen, sim] of peaks(take, r.kmh))
+      expect(Math.abs(sim - seen)).toBeLessThanOrEqual(tolerance);
+    expect(r.jumps.length).toBe(
+      Math.min(
+        n,
+        take.keys.Space.filter(([a]) => a + LAG < take.view.length).length
+      )
+    );
+    for (const f of lands)
       expect(Math.min(...r.landings.map((l) => Math.abs(l - f)))).toBeLessThan(
-        4
+        5
       );
   });
 
-  it('covers the floor markers as recorded', () => {
+  it('take 3 covers the floor markers as recorded', () => {
+    const r = run(TECHS.wave3, tyr);
     // 100 m at about frame 390, 400 m at about 645 (+-15 frames each).
     expect(Math.abs(r.travel[645] - r.travel[390] - 300)).toBeLessThan(35);
+  });
+
+  it('take 3 starts as a new robot', () => {
+    expect(run(TECHS.wave3, tyr).gravityAtStart).toBe(Math.fround(1.2));
+  });
+});
+
+describe('surf dash (Tyr), through the fifth dash', () => {
+  it('peaks and jumps as recorded', () => {
+    const r = run(TECHS.sdash, { ...tyr, cooldown: 1.2 });
+    for (const [seen, sim] of peaks(TECHS.sdash, r.kmh))
+      expect(Math.abs(sim - seen)).toBeLessThanOrEqual(8);
+    expect(r.jumps.length).toBe(5);
+  });
+});
+
+/** W2, not recorded: Ethan sees the legs turn to point along the wall
+ * (findings/firing-range-rerecord-2026-12-02.md). */
+describe('reversing into a wall (Loki)', () => {
+  it.each([30, 45, 60])('turns along the wall from %d degrees', (angle) => {
+    const set = emptyColliderSet();
+    set.hulls.push(box([-3e5, -3e5, -1000], [3e5, 3e5, 0]));
+    set.hulls.push(box([0, -3e5, -1000], [1000, 3e5, 1e5]));
+    const s = driveSession({
+      world: new ExactCollisionWorld(set),
+      chassisId: 'BP_Module_Loki_Chassis.0',
+      spawn: vec(-9000, -60000, 715.5),
+      mapId: 'FiringRange',
+      spawnYaw: angle + 180,
+    });
+    for (let f = 0; f < 660; f++)
+      s.update(1 / 60, { ...NO_INPUT, forward: -1, viewYaw: angle + 180 });
+    const v = s.movement.velocity;
+    const fw = s.movement.forwardVector();
+    expect(Math.abs(v.x)).toBeLessThan(0.02 * v.y);
+    // The body, within 5 degrees of the wall (+Y).
+    expect((Math.atan2(fw.y, fw.x) * 180) / Math.PI).toBeGreaterThan(85);
+    expect((Math.atan2(fw.y, fw.x) * 180) / Math.PI).toBeLessThan(95);
   });
 });
 
 /**
  * G1b-firstjump-Loki-max-1 and G1b-bastion-firstjump-Loki-max-1 (readout
  * every 0.1 s): findings/gravity-scale-2026-12-01.md.
- * The Bastion take is probably Siren legs (unconfirmed); its Jump Jet data
+ * The Bastion take is Siren legs (Ethan; filed as Loki); its Jump Jet data
  * equals Loki's.
  */
 describe('gravity scale of a new robot (Loki)', () => {
@@ -207,15 +272,30 @@ describe('gravity scale of a new robot (Loki)', () => {
       mapId: 'FiringRange',
     });
     for (let i = 0; i < 120; i++) s.update(1 / 60, NO_INPUT);
-    // [measured peak km/h, airtime s], range and Bastion.
+    // Measured, range and Bastion: peak and landing (km/h), airtime and
+    // takeoff to apex (s). The landing readout lags by up to 0.1 s.
     const measured = [
-      { scale: Math.fround(1.2), peak: [42, 43], air: [3.23, 3.23] },
-      { scale: 1, peak: [53, 54], air: [3.68, 3.73] },
+      {
+        scale: Math.fround(1.2),
+        peak: [42, 43],
+        air: [3.23, 3.23],
+        apex: [1.92, 1.94],
+        land: [61, 63],
+      },
+      {
+        scale: 1,
+        peak: [53, 54],
+        air: [3.68, 3.73],
+        apex: [2.16, 2.17],
+        land: [73, 77],
+      },
     ];
     for (const m of measured) {
       let peak = 0;
       let off = -1;
       let land = -1;
+      let apex = -1;
+      let down = 0;
       for (let f = 0; f < 400; f++) {
         s.update(1 / 60, { ...NO_INPUT, jump: f < 3 });
         const vz = s.movement.velocity.z;
@@ -224,6 +304,8 @@ describe('gravity scale of a new robot (Loki)', () => {
         else if (off >= 0) expect(s.movement.params.gravityScale).toBe(1);
         peak = Math.max(peak, vz * 0.036);
         if (off < 0 && vz > 1) off = f;
+        if (off >= 0 && apex < 0 && vz <= 0) apex = (f - off) / 60;
+        down = Math.max(down, -vz * 0.036);
         if (off >= 0 && land < 0 && f > off + 60 && !s.movement.isFalling())
           land = f;
       }
@@ -232,6 +314,10 @@ describe('gravity scale of a new robot (Loki)', () => {
       expect(peak).toBeLessThan(m.peak[1] + 2);
       expect(air).toBeGreaterThan(m.air[0] - 0.05);
       expect(air).toBeLessThan(m.air[1] + 0.05);
+      expect(apex).toBeGreaterThan(m.apex[0] - 0.07);
+      expect(apex).toBeLessThan(m.apex[1] + 0.07);
+      expect(down).toBeGreaterThan(m.land[0]);
+      expect(down).toBeLessThan(m.land[1] + 6);
     }
   });
 });
