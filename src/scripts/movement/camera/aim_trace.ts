@@ -19,8 +19,8 @@
  * The dash then aims along `AimTarget - capsule`
  * (rules/abilities/dash_direction.ts).
  *
- * Not ported, known gaps (camera/known_gaps.ts): which actor is focused (the
- * caller gives it; none in drive mode), the artillery camera's longer trace,
+ * Not ported, known gaps (camera/known_gaps.ts): choosing the focused actor
+ * (findings/focus-target-2026-12-02.md; none in drive mode), the artillery camera's longer trace,
  * the optional extra rotation, the trace channel (the collision world is
  * what a robot's capsule blocks on).
  */
