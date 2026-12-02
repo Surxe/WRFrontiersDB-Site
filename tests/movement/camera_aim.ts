@@ -8,9 +8,9 @@
  * landing frames and peaks are the fixture's
  * (findings/data/d1b-air-dash-2026-12-02.json). The camera pitch is
  * measured from the lane's vanishing point in the frames around Shift
- * (findings/tools/py/fr_d1b_vp.py, FOV 90), not the fixture's range-based
- * spans, which are wrong: they ignore the rig, and the far readouts appear
- * to follow the focused target.
+ * at the game's field of view (findings/d1b-lane-floor-2026-12-02.md), not
+ * the fixture's range-based spans: they ignore the rig, and the far
+ * readouts follow the focused target.
  */
 import { describe, expect, it } from 'vitest';
 import {
@@ -40,13 +40,14 @@ import {
 import { NO_INPUT } from '../../src/scripts/movement/input/input_state';
 import {
   add,
+  addScaled,
   size,
   sub,
   vec,
   ZERO,
   type Vec3,
 } from '../../src/scripts/movement/math/vec';
-import { verticalFov } from '../../src/scripts/map_viewer/drive/rig_camera';
+import { VERTICAL_FOV } from '../../src/scripts/map_viewer/drive/rig_camera';
 import { driveSession } from './support/drive_session';
 import { hasCollisionExport, loadMap, MAPS } from './support/map_world';
 import { readTable } from './support/rules_fixture';
@@ -159,9 +160,9 @@ describe('camera rig', () => {
     expect(c.location.x).toBeLessThan(-890);
   });
 
-  it('keeps 90 degrees across at any aspect', () => {
-    expect(verticalFov(90, 1)).toBeCloseTo(90, 9);
-    expect(verticalFov(90, 16 / 9)).toBeCloseTo(58.716, 2);
+  it('is 720 px focal length on a 1080 px high screen', () => {
+    const focal = 540 / Math.tan((VERTICAL_FOV * Math.PI) / 360);
+    expect(focal).toBeCloseTo(720, 6);
   });
 });
 
@@ -228,7 +229,7 @@ describe.skipIf(!hasCollisionExport)('long line traces', () => {
 });
 
 /** Jump, dash `wait` frames after the jump input, and fly to the landing. */
-function airDash(pitch: number, wait: number) {
+function airDash(pitch: number, wait: number, focusM: number | null = null) {
   const s = driveSession({
     world: world(floor()),
     chassisId: LOKI_LEGS,
@@ -241,6 +242,12 @@ function airDash(pitch: number, wait: number) {
   s.movement.params.gravityScale = 1; // a later jump (G1, G2)
   let peak = 0;
   for (let f = 0; f < 400; f++) {
+    if (focusM !== null)
+      s.focus = addScaled(
+        s.movement.location,
+        viewForward({ pitch: 0, yaw: 0 }),
+        focusM * 100
+      );
     s.update(1 / 60, {
       ...view,
       jump: f < 3,
@@ -256,7 +263,7 @@ function airDash(pitch: number, wait: number) {
 describe('camera spring', () => {
   const data = parseCameraSpring(readTable('Character'));
   const rig = parseTorsoCamera(modules, KERNEL).side!;
-  const view = { pitch: -4.5, yaw: 30 };
+  const view = { pitch: -5.9, yaw: 30 };
 
   it('rests 1050 cm over the target offset, at any yaw', () => {
     const s = new CameraSpring(data, ZERO, rig.targetOffset);
@@ -291,23 +298,52 @@ describe('camera spring', () => {
 
 describe('D1b air dashes', () => {
   it('lands sooner the steeper the aim (felt 20 to 50)', () => {
-    const frames = [-4.5, -10, -19.4].map((p) => airDash(p, 78).frames);
+    const frames = [-5.9, -13.5, -25.1].map((p) => airDash(p, 78).frames);
     expect(frames[0]).toBeGreaterThan(frames[1]);
     expect(frames[1]).toBeGreaterThan(frames[2]);
   });
 
-  // Open: the traced aim does not reproduce the recorded landings
-  // (findings/camera-spring-2026-12-02.md). Expected failures, so a fix
-  // that closes one is noticed.
-  it.fails.each([
-    ['down40 1', -9.9, 83, 88],
-    ['down40 2', -10.2, 82, 86],
-    ['down50 1', -19.3, 73, 69],
-    ['down50 2', -19.4, 72, 66],
-    ['down60 1', -21.8, 71, 71],
-    ['down60 2', -21.7, 78, 72],
-    ['down80 1', -48.2, 88, 70],
-  ] as const)('%s lands as recorded (open)', (_, p, wait, land) => {
-    expect(Math.abs(airDash(p, wait).frames - land)).toBeLessThanOrEqual(5);
+  // Felt pitch and dash, measured pitch, jump to Shift, focus distance (the
+  // recorded readout, m; felt 60 to 80 had none: the readout was the
+  // floor's), Shift to landing. The readout refreshes every 6 frames. Felt
+  // 80's landings are re-read (the first read took the ground dash's end).
+  it.each([
+    ['20 1', -5.9, 85, 445, 118],
+    ['20 2', -5.8, 82, 302, 123],
+    ['30 1', -7.0, 76, 382, 116],
+    ['30 2', -7.0, 73, 732, 121],
+    ['40 1', -13.5, 83, 583, 88],
+    ['40 2', -13.5, 82, 456, 86],
+    ['50 1', -25.1, 73, 327, 69],
+    ['50 2', -25.1, 72, 222, 66],
+    ['60 1', -28.0, 71, null, 71],
+    ['60 2', -28.0, 78, null, 72],
+    ['70 1', -40.4, 84, null, 62],
+    ['70 2', -40.4, 88, null, 56],
+    ['80 1', -56.2, 88, null, 51],
+    ['80 2', -56.2, 81, null, 51],
+  ] as const)('%s lands as recorded', (_, p, wait, focus, land) => {
+    expect(Math.abs(airDash(p, wait, focus).frames - land)).toBeLessThanOrEqual(
+      5
+    );
+  });
+
+  it('a focused actor far away makes the aim follow the view', () => {
+    const rig = parseTorsoCamera(modules, KERNEL).side!;
+    const pawn = vec(0, 0, 1700);
+    const c = placeCamera(
+      restingArm(pawn, rig.targetOffset),
+      { pitch: -25, yaw: 0 },
+      rig
+    );
+    const w = world(floor());
+    const far = vec(33000, 0, 700);
+    const yaw = (focus: Vec3 | null) => {
+      const a = traceAim(w, c.location, c.forward, pawn, focus);
+      return Math.atan2(a.point.y - pawn.y, a.point.x - pawn.x);
+    };
+    const a = traceAim(w, c.location, c.forward, pawn, far);
+    expect(size(sub(a.point, a.start))).toBeCloseTo(size(sub(far, a.start)), 3);
+    expect(Math.abs(yaw(far))).toBeLessThan(Math.abs(yaw(null)) / 3);
   });
 });

@@ -205,7 +205,7 @@ export class RobotCharacter {
           ? `(${dir.x.toFixed(3)}, ${dir.y.toFixed(3)}, ${dir.z.toFixed(3)})`
           : 'set when a dash starts',
         source: 'assumed',
-        note: "0x1452d7e30's player path from AimTarget - capsule (the traced crosshair point, camera/aim_trace.ts); firing range D1b's landings are not reproduced (known gaps)",
+        note: "0x1452d7e30's player path from AimTarget - capsule (the traced crosshair point, camera/aim_trace.ts); firing range D1b's landings within 5 frames",
       },
       {
         name: 'Dash top speed',

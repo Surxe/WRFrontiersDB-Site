@@ -1,10 +1,11 @@
 /**
  * Drive mode's view: the three.js camera where the torso's spring-arm rig
  * puts the game's camera (movement/camera/spring_arm.ts), looking along the
- * view, with the game's field of view, 90 degrees horizontal (stock
- * APlayerCameraManager::DefaultFOV; findings/aim-point-and-camera.md). UE
- * keeps the horizontal angle at any aspect (MaintainXFOV); three's `fov` is
- * vertical, so it follows the canvas's aspect. The screen's centre (the
+ * view, with the game's field of view: stock DefaultFOV 90 at the stock
+ * 4:3 DefaultAspectRatio, held vertically (the game's config sets
+ * AspectRatio_MaintainYFOV), so 73.74 degrees vertical at any aspect
+ * (measured: findings/d1b-lane-floor-2026-12-02.md). three's `fov` is
+ * vertical. The screen's centre (the
  * page's crosshair) is then the ray the aim trace runs along.
  *
  * The aim marker draws the traced point and the line the dash aims along
@@ -16,25 +17,18 @@ import type { CameraPlacement } from '../../movement/camera/spring_arm';
 import type { AimTrace } from '../../movement/camera/aim_trace';
 import { addScaled, type Vec3 } from '../../movement/math/vec';
 
-/** The game's horizontal field of view, degrees. */
-export const HORIZONTAL_FOV = 90;
-
 const RAD = Math.PI / 180;
 
-/** three's vertical fov for a horizontal one at `aspect` (width / height). */
-export function verticalFov(horizontalDegrees: number, aspect: number): number {
-  return (
-    (2 * Math.atan(Math.tan((horizontalDegrees * RAD) / 2) / aspect)) / RAD
-  );
-}
+/** The game's vertical field of view, degrees. */
+export const VERTICAL_FOV =
+  (2 * Math.atan(Math.tan((90 * RAD) / 2) / (4 / 3))) / RAD;
 
 export function placeRigCamera(
   camera: THREE.PerspectiveCamera,
   placement: CameraPlacement
 ): void {
-  const fov = verticalFov(HORIZONTAL_FOV, camera.aspect);
-  if (Math.abs(camera.fov - fov) > 1e-6) {
-    camera.fov = fov;
+  if (Math.abs(camera.fov - VERTICAL_FOV) > 1e-6) {
+    camera.fov = VERTICAL_FOV;
     camera.updateProjectionMatrix();
   }
   const { location, forward } = placement;
