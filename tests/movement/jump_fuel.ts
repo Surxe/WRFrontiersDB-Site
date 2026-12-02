@@ -19,22 +19,38 @@ import { JETPACK_HOLDER } from '../../src/scripts/movement/rules/abilities/jetpa
 import type { RobotCharacter } from '../../src/scripts/movement/rules/robot_character';
 import {
   box,
+  chassisRobot,
   FLOOR,
   LOKI,
   lokiOn,
   lokiRobot,
   readTable,
   restingZ,
+  type RobotOptions,
 } from './support/rules_fixture';
 
 const DT = 1 / 60;
 const STILL = vec(0, 0, 0);
 const AIM = vec(1, 0, 0);
 const TWO_LEGS = 'DA_MovementType_TwoLegs_Agile.6';
+const SIREN = 'BP_Module_Siren_Chassis.0';
 
-/** Loki standing on the flat floor, settled, fuel full. */
-function standing(options: Parameters<typeof lokiRobot>[2] = {}) {
-  const r = lokiRobot([FLOOR], vec(0, 0, restingZ(0)), options);
+/** The `Module.json` fields the fuel tests read. */
+interface ModuleRow {
+  character_module_mounts?: { character_module_ref: string }[];
+  module_scalars: {
+    levels: { variables: Record<string, unknown>[] };
+    default_scalars?: Record<string, unknown>;
+  };
+}
+const moduleRows = (): Record<string, ModuleRow> =>
+  readTable('Module') as Record<string, ModuleRow>;
+const ARTEMIS = 'BP_Module_Artemis_Chassis.0';
+
+/** A chassis (Loki by default) standing on the flat floor, settled, fuel
+ * full. */
+function standing(options: RobotOptions = {}, chassis = LOKI) {
+  const r = chassisRobot(chassis, [FLOOR], vec(0, 0, restingZ(0)), options);
   idle(r, 40);
   return r;
 }
@@ -66,17 +82,16 @@ function twoLeggedChassis(): string[] {
  * Hold or tap jump from standing; times from takeoff (the update Jump
  * starts) to the first walking update, and to Fly cutting out.
  */
-function flight(
-  holdTicks: number,
-  options: Parameters<typeof lokiRobot>[2] = {}
-) {
-  const r = standing(options);
+function flight(holdTicks: number, options: RobotOptions = {}, chassis = LOKI) {
+  const r = standing(options, chassis);
   let takeoff = -1;
+  let rises = -1;
   let poweredEnd = -1;
   for (let i = 1; i <= 1500; i++) {
     const before = r.jetpack.state;
     r.update(DT, STILL, { jump: i <= holdTicks, dash: false, aim: AIM });
     if (takeoff < 0 && r.jetpack.state === 'jump') takeoff = i;
+    if (rises < 0 && takeoff >= 0 && r.movement.velocity.z > 0) rises = i;
     // The first cut: held on, Fly restarts once regeneration reaches
     // FuelCostToStartAirborne again (2.5 s later).
     if (poweredEnd < 0 && before === 'fly' && r.jetpack.state === 'inactive')
@@ -85,6 +100,10 @@ function flight(
       return {
         airtime: (i - takeoff) * DT,
         powered: poweredEnd < 0 ? null : (poweredEnd - takeoff) * DT,
+        /** The firing-range harness's measure (F1): from the first update
+         * the robot rises to the first update gravity acts again (the one
+         * after Fly's exit, whose 1.0 is written at the end of its update). */
+        risingPowered: poweredEnd < 0 ? null : (poweredEnd + 1 - rises) * DT,
         robot: r,
       };
   }
@@ -150,20 +169,64 @@ describe('Jump Jet data (Ability.json, findings step 5 table)', () => {
     ).toThrow(/MOVE_Flying is not ported/);
   });
 
-  it('fuel: BP_Character 16 at 0.8/s; the chassis FuelCapacity is only shown (D21)', () => {
+  it("fuel: the chassis FuelCapacity at its level is the maximum, BP_Character's 0.8/s the regen (D29)", () => {
+    // BP_Character's MaxValue is in the data but replaced (firing range F1).
     expect(parseFuelResource(readTable('Character'))).toMatchObject({
       MaxValue: 16,
       RegenPerSecond: 0.8,
     });
     const modules = readTable('Module');
-    // The F1 chassis (11-mvp-readiness.md section 3) and Loki.
+    // The F1 chassis (findings/firing-range-2026-11-29.md) and Wyrm.
     expect(parseChassisLevel(modules, LOKI, 13).fuelCapacity).toBe(17);
+    expect(parseChassisLevel(modules, ARTEMIS, 13).fuelCapacity).toBe(27);
+    expect(parseChassisLevel(modules, SIREN, 13).fuelCapacity).toBe(30);
     expect(
       parseChassisLevel(modules, 'BP_Module_Wyrm_Chassis.0', 13).fuelCapacity
     ).toBe(12);
-    expect(
-      parseChassisLevel(modules, 'BP_Module_Siren_Chassis.0', 13).fuelCapacity
-    ).toBe(30);
+    expect(parseChassisLevel(modules, SIREN, 1).fuelCapacity).toBe(23);
+    // Every two-legged chassis has its own at every level (no fallback to
+    // the scaler's default).
+    const rows = moduleRows();
+    for (const id of twoLeggedChassis()) {
+      const { moduleId, maxLevel } = parseChassisLevel(modules, id, null);
+      expect(maxLevel, id).toBe(13);
+      for (const [i, entry] of rows[
+        moduleId
+      ].module_scalars.levels.variables.entries())
+        expect(parseChassisLevel(modules, id, i + 1).fuelCapacity, id).toBe(
+          entry.FuelCapacity
+        );
+    }
+  });
+
+  it('the robot starts with its chassis FuelCapacity; a missing one fails loudly', () => {
+    expect(standing({}, SIREN).fuel.maxValue).toBe(30);
+    expect(standing({ level: 1 }, SIREN).fuel.maxValue).toBe(23);
+    expect(standing().fuel.value).toBe(17);
+    const modules = moduleRows();
+    const [id] = Object.entries(modules).find(([, m]) =>
+      (m.character_module_mounts ?? []).some((x) =>
+        x.character_module_ref.endsWith(LOKI)
+      )
+    )!;
+    const scalars = modules[id].module_scalars;
+    const stripped = {
+      ...modules,
+      [id]: {
+        ...modules[id],
+        module_scalars: {
+          levels: {
+            variables: scalars.levels.variables.map(
+              ({ FuelCapacity: _, ...rest }) => rest
+            ),
+          },
+          default_scalars: {},
+        },
+      },
+    };
+    expect(() => parseChassisLevel(stripped, LOKI, 13)).toThrow(
+      /no FuelCapacity at level 13/
+    );
   });
 });
 
@@ -190,16 +253,26 @@ describe('fuel resource (findings step 5, 0x14567cd90 and 0x14568de30)', () => {
     expect([fuel.maxValue, fuel.value]).toEqual([18, 18]);
   });
 
-  it('F2: refills from empty in 16 / 0.8 = 20 s', () => {
-    const r = standing();
-    r.fuel.add(-16);
-    let ticks = 0;
-    while (r.fuel.value < r.fuel.maxValue) {
-      idle(r, 1);
-      ticks++;
+  it('F2: refills from empty in FuelCapacity / 0.8 s', () => {
+    for (const [chassis, capacity] of [
+      [LOKI, 17],
+      [ARTEMIS, 27],
+      [SIREN, 30],
+    ] as const) {
+      const r = standing({}, chassis);
+      expect(r.fuel.maxValue).toBe(capacity);
+      r.fuel.add(-capacity);
+      let ticks = 0;
+      while (r.fuel.value < r.fuel.maxValue) {
+        idle(r, 1);
+        ticks++;
+      }
+      // C / 0.8 s of 1/60 s updates, give or take float32 rounding.
+      expect(
+        Math.abs(ticks - (capacity / 0.8) * 60),
+        chassis
+      ).toBeLessThanOrEqual(1);
     }
-    // 1200 updates of 1/60 s, give or take float32 rounding of the sum.
-    expect(Math.abs(ticks - 1200)).toBeLessThanOrEqual(1);
   });
 });
 
@@ -246,7 +319,7 @@ describe('Jump Jet states (findings step 5 pseudocode)', () => {
     const c = r.movement;
     hold(r, 1);
     expect(r.jetpack.state).toBe('jump');
-    expect(r.fuel.value).toBe(14);
+    expect(r.fuel.value).toBe(r.fuel.maxValue - 2);
     expect(c.movementMode).toBe('falling');
     expect(c.walkingModeBlockers.list()).toEqual([JETPACK_HOLDER]);
     expect(r.fuel.regenBlockers.list()).toEqual([JETPACK_HOLDER]);
@@ -328,17 +401,17 @@ describe('Jump Jet states (findings step 5 pseudocode)', () => {
     expect(r.movement.isFalling()).toBe(true);
     hold(r, 1);
     expect(r.jetpack.state).toBe('fly');
-    expect(r.fuel.value).toBe(16);
+    expect(r.fuel.value).toBe(r.fuel.maxValue);
     // Below the threshold nothing starts.
     const low = lokiRobot([FLOOR], vec(0, 0, 5000));
-    low.fuel.add(-14.5);
+    low.fuel.add(1.5 - low.fuel.maxValue);
     hold(low, 1);
     expect(low.jetpack.state).toBe('inactive');
   });
 
   it('a ground jump needs JumpFuelCost; the check reads the previous update', () => {
     const r = standing();
-    r.fuel.add(-14.1); // 1.9 left
+    r.fuel.add(1.9 - r.fuel.maxValue); // 1.9 left
     idle(r, 1);
     hold(r, 1);
     expect(r.jetpack.state).toBe('inactive');
@@ -359,8 +432,8 @@ describe('Jump Jet states (findings step 5 pseudocode)', () => {
       if (states[states.length - 1] !== r.jetpack.state)
         states.push(r.jetpack.state);
     }
-    // 16 fuel lasts 16 / 6 s; 2 / 0.8 = 2.5 s of regeneration; 2 more
-    // lasts 1 / 3 s (5.5 s in all).
+    // Loki's 17 fuel lasts 17 / 6 s; 2 / 0.8 = 2.5 s of regeneration; 2
+    // more lasts 1 / 3 s (5.67 s in all).
     expect(states).toEqual(['fly', 'inactive', 'fly', 'inactive']);
   });
 
@@ -390,7 +463,8 @@ describe('Jump Jet states (findings step 5 pseudocode)', () => {
     expect(r.movement.params.gravityScale).not.toBe(f32(1.2));
     r.respawn(vec(0, 0, restingZ(0)));
     expect(r.jetpack.state).toBe('inactive');
-    expect(r.fuel.value).toBe(16);
+    // Full at Loki's FuelCapacity (D29).
+    expect(r.fuel.value).toBe(17);
     expect(r.movement.params.gravityScale).toBe(f32(1.2));
     expect(r.movement.walkingModeBlockers.active).toBe(false);
     expect(r.movement.pendingForceToApply).toEqual(ZERO);
@@ -430,4 +504,32 @@ describe('airtime and fuel tables (11-mvp-readiness.md section 3)', () => {
       expect(Math.abs(powered! - expected)).toBeLessThan(5 * DT);
     }
   });
+});
+
+/**
+ * findings/firing-range-2026-11-29.md, F1 (fixture firing-range-2026-11-29.json):
+ * Space held from full on flat ground, each chassis at level 13 on its own
+ * FuelCapacity. The powered airtime runs from the first update the robot
+ * rises (the third after takeoff) to the first update gravity acts again
+ * (the one after Fly's exit): the harness's measure, one update shorter
+ * than takeoff to cutout. The recordings matched the simulated trace
+ * within a frame. The tank, not gravity, sets it: Loki's take was at scale 1.0.
+ */
+describe('firing range F1: each chassis flies on its own capacity (D29)', () => {
+  for (const [chassis, capacity, expected, gravityScale] of [
+    [SIREN, 30, 5.8, undefined],
+    [ARTEMIS, 27, 5.3, undefined],
+    [LOKI, 17, 3.633, 1],
+  ] as const) {
+    it(`${chassis} L13: FuelCapacity ${capacity}, powered ${expected} s`, () => {
+      const { risingPowered, robot } = flight(
+        100000,
+        { gravityScale },
+        chassis
+      );
+      expect(robot.fuel.maxValue).toBe(capacity);
+      expect(risingPowered).not.toBeNull();
+      expect(Math.abs(risingPowered! - expected)).toBeLessThan(DT / 2);
+    });
+  }
 });
