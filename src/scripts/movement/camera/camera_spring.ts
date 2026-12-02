@@ -5,12 +5,13 @@
  * frame, with `o = arm - TargetOffset - pawn`, `rel = v - V` (the arm's and
  * the pawn's velocity), per substep of at most CameraVelocityMaxDeltaTime:
  *
- *   v.x += (exp(-Dx dt) - 1) rel.x - (1 + |sin pitch|) Rx o.x dt
+ *   v.x += (exp(-Dx dt) - 1) rel.x k - (1 + |sin pitch|) Rx o.x dt
  *          + (4.5e6 / (|V.x| + 2000) - 2250) cos(pitch) dt
- *   v.y += (exp(-Dy dt) - 1) rel.y - Ry o.y dt
- *   v.z += (exp(-Dz dt) - 1) rel.z - Rz (o.z - 1050) dt
+ *   v.y += (exp(-Dy dt) - 1) rel.y k - Ry o.y dt
+ *   v.z += (exp(-Dz dt) - 1) rel.z k - Rz (o.z - 1050) dt
  *
- * then `arm += v dt`. The offset is held through the substeps. At rest the
+ * with `k` the damping gain of `|rel| / dt` (dampingGain), then
+ * `arm += v dt`. The offset is held through the substeps. At rest the
  * arm is 1050 cm + TargetOffset above the pawn root. What is not read is
  * in known_gaps.ts.
  */
@@ -22,6 +23,13 @@ import type { ViewRotation } from './spring_arm';
 
 /** The spring's rest height over the pawn root, cm (`0x14556e040`). */
 export const SPRING_REST_HEIGHT = 1050;
+/** The damping gain at a relative acceleration (|rel| / substep, cm/s2):
+ * 1 up to 15000, then a logistic towards 2 (`0x14556e040`). */
+export function dampingGain(acceleration: number): number {
+  if (acceleration <= 15000) return 1;
+  return 2 / (1 + Math.exp(-(acceleration - 15000) * 3.3333333333333335e-5));
+}
+
 /** CameraLagMaxDistance (BP_Character), cm. */
 const MAX_DISTANCE = 10000;
 
@@ -77,9 +85,10 @@ export class CameraSpring {
       const x = vx - V.x;
       const y = vy - V.y;
       const w = vz - V.z;
-      vx += drag(D.x, x, x, h) - rx * h + pull * h;
-      vy += drag(D.y, y, y, h) - ry * h;
-      vz += drag(D.z, Math.abs(w) * Math.sign(z), w, h) - rz * h;
+      const k = dampingGain(Math.hypot(x, y, w) / h);
+      vx += drag(D.x, x, x, h) * k - rx * h + pull * h;
+      vy += drag(D.y, y, y, h) * k - ry * h;
+      vz += drag(D.z, Math.abs(w) * Math.sign(z), w, h) * k - rz * h;
     }
     this.velocity = turn(vec(vx, vy, vz), view.yaw);
     this.arm = add(this.arm, scale(this.velocity, dt));
