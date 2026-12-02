@@ -12,17 +12,28 @@
  *    constructor). `eyes` is the root plus BaseEyeHeight.
  * 3. A line trace from there to 200000 cm along the view.
  * 4. A hit gives its ImpactPoint; a miss gives the end point.
+ * 5. With a focused actor the point moves along start -> point to that
+ *    actor's distance from the start (`0x145683be0`,
+ *    bConvergeOnFocusTargetDistance).
  *
  * The dash then aims along `AimTarget - capsule`
  * (rules/abilities/dash_direction.ts).
  *
- * Not ported, known gaps (camera/known_gaps.ts): convergence on a focused
- * enemy (no focus actors in the MVP), the artillery camera's longer trace,
+ * Not ported, known gaps (camera/known_gaps.ts): which actor is focused (the
+ * caller gives it; none in drive mode), the artillery camera's longer trace,
  * the optional extra rotation, the trace channel (the collision world is
  * what a robot's capsule blocks on).
  */
 import type { CollisionWorld } from '../collision/world';
-import { addScaled, dot, sub, vec, type Vec3 } from '../math/vec';
+import {
+  addScaled,
+  dot,
+  safeNormal,
+  size,
+  sub,
+  vec,
+  type Vec3,
+} from '../math/vec';
 
 /** The trace's length from the camera, cm (2 km). */
 export const AIM_TRACE_LENGTH = 200000;
@@ -49,7 +60,9 @@ export function traceAim(
   collision: CollisionWorld,
   cameraLocation: Vec3,
   forward: Vec3,
-  pawn: Vec3
+  pawn: Vec3,
+  /** The focused actor's root location, if any. */
+  focus: Vec3 | null = null
 ): AimTrace {
   const d = sub(vec(pawn.x, pawn.y, pawn.z + BASE_EYE_HEIGHT), cameraLocation);
   const t = dot(d, forward);
@@ -57,5 +70,9 @@ export function traceAim(
   const start = addScaled(cameraLocation, forward, t + START_FACTOR * perp);
   const end = addScaled(cameraLocation, forward, AIM_TRACE_LENGTH);
   const hit = collision.lineTrace(start, end);
-  return { point: hit ? hit.impactPoint : end, hit: hit !== null, start, end };
+  const traced = hit ? hit.impactPoint : end;
+  const point = focus
+    ? addScaled(start, safeNormal(sub(traced, start)), size(sub(focus, start)))
+    : traced;
+  return { point, hit: hit !== null, start, end };
 }
