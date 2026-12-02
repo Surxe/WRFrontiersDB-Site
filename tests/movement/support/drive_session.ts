@@ -13,6 +13,7 @@ import {
   parseFuelResource,
 } from '../../../src/scripts/movement/data/character';
 import { chassisAnimSettings } from '../../../src/scripts/movement/data/chassis_anim';
+import { parseCameraSpring } from '../../../src/scripts/movement/data/camera_spring';
 import { parseMapPhysics } from '../../../src/scripts/movement/data/map_physics';
 import { pelvisPivot } from '../../../src/scripts/movement/data/model_pivot';
 import type { Vec3 } from '../../../src/scripts/movement/math/vec';
@@ -37,6 +38,9 @@ export interface DriveSessionOptions {
   spawn: Vec3;
   spawnYaw?: number;
   mapId?: string;
+  /** The torso whose camera rig is used; default the chassis's own. */
+  torsoId?: string;
+  cameraRig?: 'side' | 'central';
 }
 
 export function driveSession(options: DriveSessionOptions): MovementSession {
@@ -58,6 +62,7 @@ export function driveSession(options: DriveSessionOptions): MovementSession {
     modules: readTable('Module'),
     abilities: readTable('Ability'),
     fuel: parseFuelResource(characters),
+    cameraSpring: parseCameraSpring(characters),
     chassisId: options.chassisId,
     level: options.level ?? null,
     tierOverride: null,
@@ -69,6 +74,8 @@ export function driveSession(options: DriveSessionOptions): MovementSession {
     killZ: engine.killZ,
     values: engine.values,
     meshPose: { settings: chassisAnimSettings(options.chassisId), pivot },
+    torsoId: options.torsoId ?? null,
+    cameraRig: options.cameraRig,
   });
 }
 
