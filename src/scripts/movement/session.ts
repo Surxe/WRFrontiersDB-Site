@@ -119,6 +119,9 @@ export class MovementSession {
   /** The camera and aim trace of the last update (null before the first). */
   lastCamera: CameraPlacement | null = null;
   lastAim: AimTrace | null = null;
+  /** The focused actor's root location (aim convergence); none in drive
+   * mode. */
+  focus: Vec3 | null = null;
 
   constructor(private readonly options: SessionOptions) {
     const chassis = parseChassis(options.characterModules, options.chassisId);
@@ -267,7 +270,8 @@ export class MovementSession {
       this.options.collision,
       camera.location,
       camera.forward,
-      here
+      here,
+      this.focus
     );
     this.lastCamera = camera;
     this.lastAim = aim;
@@ -379,9 +383,9 @@ export class MovementSession {
       },
       {
         name: 'Field of view',
-        value: '90 degrees horizontal',
+        value: '73.74 degrees vertical (106.26 horizontal at 16:9)',
         source: 'finding',
-        note: 'stock APlayerCameraManager::DefaultFOV, not overridden (findings/aim-point-and-camera.md)',
+        note: 'stock DefaultFOV 90 at 4:3, AspectRatio_MaintainYFOV in DefaultEngine.ini; measured in D1b (findings/d1b-lane-floor-2026-12-02.md)',
       },
       {
         name: 'Aim point',
