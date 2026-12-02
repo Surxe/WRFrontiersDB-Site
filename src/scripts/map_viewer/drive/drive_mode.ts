@@ -42,6 +42,7 @@ import {
   parseCharacterMovement,
   parseFuelResource,
 } from '../../movement/data/character';
+import { parseCameraSpring } from '../../movement/data/camera_spring';
 import { parseMapPhysics } from '../../movement/data/map_physics';
 import { worldSetup } from '../../movement/world_setup';
 import { vec, size2D, sub, type Vec3 } from '../../movement/math/vec';
@@ -379,6 +380,7 @@ export class DriveMode {
       modules,
       abilities,
       fuel: parseFuelResource(characters),
+      cameraSpring: parseCameraSpring(characters),
       chassisId,
       level: options.level,
       tierOverride: options.tierOverride,

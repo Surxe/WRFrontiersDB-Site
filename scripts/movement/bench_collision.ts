@@ -27,6 +27,7 @@ import {
   parseCharacterMovement,
   parseFuelResource,
 } from '../../src/scripts/movement/data/character';
+import { parseCameraSpring } from '../../src/scripts/movement/data/camera_spring';
 import { parseMapPhysics } from '../../src/scripts/movement/data/map_physics';
 import { worldSetup } from '../../src/scripts/movement/world_setup';
 
@@ -67,6 +68,7 @@ const tables = {
   modules: objects('Module'),
   abilities: objects('Ability'),
   fuel: parseFuelResource(objects('Character')),
+  cameraSpring: parseCameraSpring(objects('Character')),
 };
 
 const stat = (a: number[]) => {

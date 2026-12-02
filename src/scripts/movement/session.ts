@@ -10,7 +10,7 @@
  * most MaxSimulationTimeStep. A fixed step (with interpolation) is available for
  * experiments.
  */
-import { lerp, sub, type Vec3 } from './math/vec';
+import { add, lerp, sub, type Vec3 } from './math/vec';
 import { parseChassis } from './data/chassis';
 import { parseChassisLevel, type ChassisLevel } from './data/chassis_level';
 import { parseMovementType, type MovementType } from './data/movement_type';
@@ -30,6 +30,8 @@ import {
   type TorsoCamera,
 } from './data/torso_camera';
 import { placeCamera, type CameraPlacement } from './camera/spring_arm';
+import { CameraSpring } from './camera/camera_spring';
+import type { CameraSpringData } from './data/camera_spring';
 import { traceAim, type AimTrace } from './camera/aim_trace';
 import { FixedStep } from './sim/fixed_step';
 import {
@@ -80,6 +82,8 @@ export interface SessionOptions {
   /** The torso whose camera rig places the camera (a CharacterModule
    * id); null or absent: the chassis's own torso. */
   torsoId?: string | null;
+  /** BP_Character's camera spring (`Character.json`). */
+  cameraSpring: CameraSpringData;
   /** Which of the torso's rigs: the shoulder camera (`side`, the game's
    * default view) or the centre camera; absent: `side`. */
   cameraRig?: CameraRigKind;
@@ -111,6 +115,7 @@ export class MovementSession {
   private spawn: { location: Vec3; yaw: number };
   readonly torsoCamera: TorsoCamera;
   private rigKind: CameraRigKind;
+  private readonly spring: CameraSpring;
   /** The camera and aim trace of the last update (null before the first). */
   lastCamera: CameraPlacement | null = null;
   lastAim: AimTrace | null = null;
@@ -146,7 +151,12 @@ export class MovementSession {
     }
     this.torsoCamera = parseTorsoCamera(options.characterModules, torsoId);
     this.rigKind = options.cameraRig ?? 'side';
-    this.rig(); // fails loudly for a torso without that rig
+    // rig() fails loudly for a torso without that rig.
+    this.spring = new CameraSpring(
+      options.cameraSpring,
+      options.spawn,
+      this.rig().targetOffset
+    );
     this.movement = new TunedCharacterMovement(
       options.collision,
       options.capsule,
@@ -226,14 +236,16 @@ export class MovementSession {
   /** Switch between the shoulder and the centre camera (ignored when the
    * torso lacks that rig). */
   setCameraRig(kind: CameraRigKind): void {
-    if (this.torsoCamera[kind]) this.rigKind = kind;
+    if (!this.torsoCamera[kind] || kind === this.rigKind) return;
+    this.rigKind = kind;
+    this.spring.reset(this.movement.location, this.rig().targetOffset);
   }
 
-  /** The camera for a pawn root at `location` (drive mode draws it at the
-   * rendered location), probe included. */
+  /** The camera with the pawn root drawn at `location` (the spring's arm
+   * moves along), probe included. */
   camera(location: Vec3, input: InputState): CameraPlacement {
     return placeCamera(
-      location,
+      add(this.spring.arm, sub(location, this.movement.location)),
       { pitch: input.viewPitch, yaw: input.viewYaw },
       this.rig(),
       this.options.collision
@@ -284,6 +296,12 @@ export class MovementSession {
       this.robot.update(fixupDeltaSeconds(frameSeconds), direction, abilities);
       steps = 1;
     }
+    this.spring.update(
+      fixupDeltaSeconds(frameSeconds),
+      this.movement.location,
+      { pitch: input.viewPitch, yaw: input.viewYaw },
+      this.rig().targetOffset
+    );
     return {
       fellOutOfWorld,
       steps,
@@ -302,6 +320,7 @@ export class MovementSession {
   respawn(): void {
     const { location, yaw } = this.spawn;
     this.robot.respawn(location, yaw);
+    this.spring.reset(location, this.rig().targetOffset);
     this.previous = location;
     this.loop?.reset();
   }
@@ -355,15 +374,8 @@ export class MovementSession {
       {
         name: 'Camera rig',
         value: `${this.rigKind === 'side' ? 'shoulder (Camera3PSide)' : 'centre (Camera3PCentral)'}: arm ${rig.targetArmLength}, socket (${o.x}, ${o.y}, ${o.z}), target offset (${t.x}, ${t.y}, ${t.z})${cam ? `; now arm ${cam.armLength.toFixed(0)}, socket Z ${cam.socketOffset.z.toFixed(0)}${cam.probeHit ? ', probe hit' : ''}` : ''}`,
-        source: 'data',
-        note: `CharacterModule.json ${torso.id}.camera_parameters, curves ${rig.curveIds.join(', ')}; placed as the stock spring arm (WRF 0x1454098a0); V switches rigs`,
-      },
-      {
-        name: 'Camera pitch curves',
-        value:
-          'arm length + ArmLengthPitchModifier(pitch), socket Z + ArmSocketOffsetZPitchModifier(pitch)',
         source: 'assumed',
-        note: 'the composition is inferred from the curve names; the code that evaluates them (and which pitch it uses) is unread',
+        note: `CharacterModule.json ${torso.id}.camera_parameters, curves ${rig.curveIds.join(', ')}; on WRF's camera spring (0x14556e040); V switches rigs`,
       },
       {
         name: 'Field of view',
@@ -376,7 +388,7 @@ export class MovementSession {
         value: aim
           ? `${aim.hit ? 'hit' : 'no hit, trace end'} at ${(Math.hypot(...Object.values(sub(aim.point, this.movement.location))) / 100).toFixed(1)} m from the capsule`
           : 'traced every update',
-        source: 'finding',
+        source: 'assumed',
         note: "STargetComponent::CalculateTarget (0x14567c710): a line trace along the camera view from the robot's depth to 2 km; the dash aims at it (findings/aim-point-and-camera.md)",
       },
     ];
