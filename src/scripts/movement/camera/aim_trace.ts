@@ -6,10 +6,10 @@
  * settled"):
  *
  * 1. The camera's view: its location and forward (spring_arm.ts).
- * 2. The start depth: the view point projected on the view ray,
- *    `t = (point - camera) . forward` (the perpendicular part's factor,
- *    +0x110, is 0). The trace starts where the ray passes the robot, so
- *    geometry between the camera and the robot is skipped.
+ * 2. The start: with `d = eyes - camera`, `t = d . forward` and `perp` the
+ *    rest of `d`, `t + cot(MaxCameraAngleDegrees3P) perp` along the ray
+ *    (`0x14568ddf0` sets +0x110; 60 degrees from the SCharacter
+ *    constructor). `eyes` is the root plus BaseEyeHeight.
  * 3. A line trace from there to 200000 cm along the view.
  * 4. A hit gives its ImpactPoint; a miss gives the end point.
  *
@@ -22,7 +22,7 @@
  * what a robot's capsule blocks on).
  */
 import type { CollisionWorld } from '../collision/world';
-import { addScaled, dot, sub, type Vec3 } from '../math/vec';
+import { addScaled, dot, sub, vec, type Vec3 } from '../math/vec';
 
 /** The trace's length from the camera, cm (2 km). */
 export const AIM_TRACE_LENGTH = 200000;
@@ -39,19 +39,22 @@ export interface AimTrace {
   end: Vec3;
 }
 
-/**
- * Trace from the depth of `viewPoint` (the robot) along the camera's view.
- * The game's view point comes from the controller (vtable +0x6d8); the
- * simulator uses the capsule's centre (a known gap).
- */
+/** cot(MaxCameraAngleDegrees3P = 60 degrees). */
+const START_FACTOR = 1 / Math.tan(Math.PI / 3);
+/** BaseEyeHeight, cm: stock ACharacter's; WRF's value is unread. */
+export const BASE_EYE_HEIGHT = 64;
+
+/** Trace along the camera's view for a pawn root at `pawn`. */
 export function traceAim(
   collision: CollisionWorld,
   cameraLocation: Vec3,
   forward: Vec3,
-  viewPoint: Vec3
+  pawn: Vec3
 ): AimTrace {
-  const depth = dot(sub(viewPoint, cameraLocation), forward);
-  const start = addScaled(cameraLocation, forward, depth);
+  const d = sub(vec(pawn.x, pawn.y, pawn.z + BASE_EYE_HEIGHT), cameraLocation);
+  const t = dot(d, forward);
+  const perp = Math.sqrt(Math.max(0, dot(d, d) - t * t));
+  const start = addScaled(cameraLocation, forward, t + START_FACTOR * perp);
   const end = addScaled(cameraLocation, forward, AIM_TRACE_LENGTH);
   const hit = collision.lineTrace(start, end);
   return { point: hit ? hit.impactPoint : end, hit: hit !== null, start, end };

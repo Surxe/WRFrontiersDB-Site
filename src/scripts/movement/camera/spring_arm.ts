@@ -1,23 +1,16 @@
 /**
- * Where the third-person camera sits: the torso's spring-arm rig
- * (data/torso_camera.ts) placed the way stock
- * `USpringArmComponent::UpdateDesiredArmLocation` places it, which WRF's
- * override (`0x1454098a0`) keeps (findings/aim-point-and-camera.md, "The
- * spring arm"):
+ * Where the third-person camera sits: the torso's rig
+ * (data/torso_camera.ts) on the arm the camera spring carries
+ * (camera_spring.ts; findings/camera-spring-2026-12-02.md):
  *
- *   origin  = the pawn root (the capsule's centre; WRF's +0x39c option,
- *             set by default) + TargetOffset (world space);
+ *   origin  = arm + TargetOffset (world space);
  *   desired = origin - viewForward * armLength
  *             + FRotationMatrix(view).TransformVector(socketOffset);
  *   camera  = the ProbeSize sphere swept from origin to desired: its
  *             location at the first blocking hit, else desired.
  *
- * The pitch curves enter as `armLength = TargetArmLength +
- * ArmLengthPitchModifier(pitch)` and `socketOffset.Z +=
- * ArmSocketOffsetZPitchModifier(pitch)`, at the view's pitch. That
- * composition is inferred from the names: the curves' caller is unread
- * (a known gap, camera/known_gaps.ts). No camera lag: no asset turns it
- * on and the code was not read.
+ * The pitch curves add to the arm length and to the socket's Z, each tick,
+ * at the target rotation's pitch (`0x14540b6e0`).
  *
  * Plain functions, no three.js: drive mode draws what this returns, and
  * the aim trace (aim_trace.ts) starts from it.
@@ -42,7 +35,7 @@ export interface CameraPlacement {
   location: Vec3;
   /** The unit vector it looks along: the view's forward. */
   forward: Vec3;
-  /** The arm's origin (pawn root + TargetOffset). */
+  /** The arm's origin (arm + TargetOffset). */
   origin: Vec3;
   /** Where the arm puts it without collision. */
   desired: Vec3;
@@ -59,8 +52,7 @@ export function viewForward({ pitch, yaw }: ViewRotation): Vec3 {
   return rotatorRotateVector({ pitch, yaw, roll: 0 }, vec(1, 0, 0));
 }
 
-/** The arm length and socket offset at a view pitch (the inferred
- * composition, see above). */
+/** The arm length and socket offset at a view pitch. */
 export function rigAtPitch(
   rig: CameraRig,
   pitch: number
@@ -79,20 +71,20 @@ export function rigAtPitch(
 }
 
 /**
- * The camera for a pawn root at `pawn` looking along `view`. With a
+ * The camera for an arm at `arm` (CameraSpring) looking along `view`. With a
  * collision world the ProbeSize sphere is swept from the origin to the
  * desired location (UE skips it for a zero arm); without one (tests of the
  * rig alone) the camera is the desired location.
  */
 export function placeCamera(
-  pawn: Vec3,
+  arm: Vec3,
   view: ViewRotation,
   rig: CameraRig,
   collision: CollisionWorld | null = null
 ): CameraPlacement {
   const forward = viewForward(view);
   const { armLength, socketOffset } = rigAtPitch(rig, view.pitch);
-  const origin = add(pawn, rig.targetOffset);
+  const origin = add(arm, rig.targetOffset);
   const desired = add(
     sub(origin, scale(forward, armLength)),
     rotatorRotateVector({ ...view, roll: 0 }, socketOffset)
