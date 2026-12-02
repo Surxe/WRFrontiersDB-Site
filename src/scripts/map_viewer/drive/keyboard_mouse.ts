@@ -4,7 +4,8 @@
  * WASD / arrows move, the mouse looks, Space (held) is the Jump Jet, Left
  * Shift is Dash Thrusters (the game's default bindings, BINDINGS). Number
  * keys pick a speed tier (0: the game's blend), T respawns, N moves to the
- * next spawn pin; these are reported through callbacks, as is a change of
+ * next spawn pin, H shows the details, B the hitboxes, V switches the camera
+ * rig; these are reported through callbacks, as is a change of
  * the pointer lock.
  *
  * Space is claimed (preventDefault on down and up) and focus is taken off
@@ -50,6 +51,8 @@ export interface InputCallbacks {
   onToggleDetails(): void;
   /** B: draw or hide the robot's hitboxes (damage surfaces). */
   onToggleHitboxes(): void;
+  /** V: switch between the torso's shoulder and centre cameras. */
+  onToggleCameraRig(): void;
 }
 
 export class KeyboardMouseInput {
@@ -147,6 +150,9 @@ export class KeyboardMouseInput {
     } else if (code === 'KeyB') {
       event.preventDefault();
       this.callbacks.onToggleHitboxes();
+    } else if (code === 'KeyV') {
+      event.preventDefault();
+      this.callbacks.onToggleCameraRig();
     }
   }
 

@@ -7,6 +7,11 @@
  *   chassis   the chassis to drive: a short name (Loki) or a chassis id
  *             (BP_Module_Loki_Chassis.0), one of the 38 two-legged chassis
  *             (movement/data/chassis_list.ts). Default: Loki.
+ *   torso     the torso whose camera rig places the camera: a short name
+ *             (Kernel, which the game calls Decker) or a torso id
+ *             (BP_Module_Kernel_Torso.0). Default: the chassis's own torso.
+ *   camera    side (the shoulder camera, default) or central; V switches
+ *             live.
  *   level     the chassis module's upgrade level, 1 to its highest.
  *             Default: its highest (Ethan's decision; 13 for Loki's legs).
  *   lighting  the lighting variant part whose collision to load (e.g.
@@ -32,6 +37,7 @@
 import type { Capsule } from '../../movement/collision/world';
 import type { ValueProvenance } from '../../movement/placeholders';
 import { ROBOT_CAPSULE } from '../../movement/rules/tuned_movement';
+import type { CameraRigKind } from '../../movement/data/torso_camera';
 
 /** The chassis without `chassis=` (the prototype's). */
 export const DEFAULT_CHASSIS = 'BP_Module_Loki_Chassis.0';
@@ -39,6 +45,10 @@ export const DEFAULT_CHASSIS = 'BP_Module_Loki_Chassis.0';
 export interface DriveOptions {
   /** As given (resolved against the data by drive mode); null: Loki. */
   chassis: string | null;
+  /** As given (resolved against the data); null: the chassis's own. */
+  torso: string | null;
+  /** The torso's camera rig to start with. */
+  camera: CameraRigKind;
   level: number | null;
   tierOverride: number | null;
   /** Fixed rate, Hz; null for one update per frame. */
@@ -96,6 +106,13 @@ function flag(params: URLSearchParams, name: string): boolean {
   throw bad(name, value, 'expected 0 or 1');
 }
 
+function cameraOption(params: URLSearchParams): CameraRigKind {
+  const value = raw(params, 'camera');
+  if (value === null || value === 'side') return 'side';
+  if (value === 'central') return 'central';
+  throw bad('camera', value, 'expected side or central');
+}
+
 function capsuleOption(params: URLSearchParams): Capsule {
   const value = raw(params, 'capsule');
   if (value === null) return { ...ROBOT_CAPSULE };
@@ -119,6 +136,8 @@ function capsuleOption(params: URLSearchParams): Capsule {
 export function readDriveOptions(params: URLSearchParams): DriveOptions {
   return {
     chassis: raw(params, 'chassis'),
+    torso: raw(params, 'torso'),
+    camera: cameraOption(params),
     level: wholeNumber(params, 'level', 1),
     tierOverride: wholeNumber(params, 'tier', 0),
     hz: positiveNumber(params, 'hz'),

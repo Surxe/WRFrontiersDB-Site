@@ -65,10 +65,9 @@ export function inputVector(
 }
 
 /**
- * Where the dash aims: the view's forward (FRotator(pitch, yaw, 0).Vector()).
- * The game aims from the capsule at its aim component's target point
- * (ASCharacter+0x1010, unread); the view ray's direction is that target
- * taken infinitely far along the view (a labelled known gap).
+ * The view's forward (FRotator(pitch, yaw, 0).Vector()): the direction the
+ * camera looks and the aim trace runs. The dash aims at the traced point
+ * (camera/aim_trace.ts), not along this.
  */
 export function aimVector({ viewYaw, viewPitch }: InputState): Vec3 {
   const yaw = (viewYaw * Math.PI) / 180;
