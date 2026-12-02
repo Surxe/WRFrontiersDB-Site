@@ -152,10 +152,10 @@ export class RobotCharacter {
       {
         name: 'Gravity scale now',
         value: `${s.gravityScale} (last write: ${j.gravityWriter})`,
-        source: j.gravityWriter === 'BP_Character' ? 'assumed' : 'finding',
+        source: 'finding',
         note:
           j.gravityWriter === 'BP_Character'
-            ? "BP_Character's 1.2 before any jump: unmeasured (firing range G1)"
+            ? "BP_Character's 1.2 until the first Jump's power ends: measured (firing range G1, G1b)"
             : 'the native jetpack writes 0 on Fly entry and 1.0 on the Jump and Fly exits; whether anything resets it afterwards is unmeasured (G2)',
       },
       {
