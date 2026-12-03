@@ -2,10 +2,10 @@
  * Firing-range techs (surf, wave dash takes 1 to 3, surf dash) with the view
  * measured per frame: findings/wave-dash-2026-12-02.md. Nothing is tuned to
  * the speeds. Measured inputs: keys, view, HUD activation frames, fuel
- * gauge, the focused target's distance. Not read from the code: the focus
- * follows the view FOCUS_DELAY frames late (from the crosshair readout,
- * wave 1 frame 682 and wave 2 frame 818; chosen on take 3, takes 1 and 2
- * held out), and surf's dash before the recording.
+ * gauge, the focused target's distance. The focus trails the view by
+ * FOCUS_DELAY frames (the game's tick order,
+ * findings/update-order-2026-12-03.md; found first on take 3, takes 1 and 2
+ * held out). Inferred: surf's dash before the recording.
  */
 import fs from 'fs';
 import path from 'path';
@@ -35,7 +35,7 @@ const TECHS = JSON.parse(
 /** The overlay lights about 2 frames before the game reacts. */
 const LAG = 2;
 const FLOOR = 6765;
-/** Frames the focus trails the view (measured, not read). */
+/** Frames the focus trails the view (findings/update-order-2026-12-03.md). */
 const FOCUS_DELAY = 2;
 /** EnemyFocusDropOffAreaRadius, 0.3 of 1920 px, at F = 720 px. */
 const RING = (0.3 * 1920) / 720;
