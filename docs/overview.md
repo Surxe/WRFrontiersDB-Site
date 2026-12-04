@@ -17,6 +17,7 @@ Static Astro site displaying War Robots Frontiers game data from WRFrontiersDB-D
 - [Weapon Mount Findings](weapon_mount_findings.md) - Source investigation behind the /models mount-correction constants
 - Robot models / `/models` page: see Architecture > "Robot builds and 3D models"
 - [Models Deep Links](models-deep-links.md) - Build codes and query params for linking into `/models` (shareable with external sites)
+- [Game Log Import](log-import.md) - The /log_import prototype: what the game log gives and the rules that read builds from it
 
 ## Critical Rules
 

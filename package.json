@@ -16,7 +16,8 @@
     "format:check": "prettier --check \"**/*.{js,ts,astro,json,md}\"",
     "vitest": "vitest run",
     "vitest:heavy": "HEAVY_TESTS=1 vitest run",
-    "format:fix": "prettier --write \"**/*.{js,ts,astro,json,md}\""
+    "format:fix": "prettier --write \"**/*.{js,ts,astro,json,md}\"",
+    "log-import": "tsx scripts/log-import.ts"
   },
   "dependencies": {
     "astro": "^5.16.6",

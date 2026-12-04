@@ -752,6 +752,30 @@ export function getModelsBreadcrumbs(): BreadcrumbTrail {
 }
 
 /**
+ * Generate breadcrumb trail for the game-log import page (under 3D Models,
+ * where its links lead)
+ */
+export function getLogImportBreadcrumbs(): BreadcrumbTrail {
+  return [
+    {
+      label: resolveLocalizationKey('Breadcrumb_Home', 'Web_UI'),
+      href: '/',
+      isCurrent: false,
+    },
+    {
+      label: resolveLocalizationKey('Breadcrumb_Models', 'Web_UI'),
+      href: '/models',
+      isCurrent: false,
+    },
+    {
+      label: resolveLocalizationKey('LogImport_Title', 'Web_UI'),
+      href: '/log_import',
+      isCurrent: true,
+    },
+  ];
+}
+
+/**
  * Generate breadcrumb trail for the 3D maps page
  */
 export function getMapsBreadcrumbs(): BreadcrumbTrail {

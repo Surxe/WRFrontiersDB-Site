@@ -1,0 +1,144 @@
+---
+/**
+ * /log_import: read a WRFrontiers.log in the browser and link the builds it
+ * holds to /models (src/scripts/log_import). A prototype; docs/log-import.md.
+ */
+import Page from '../components/Page.astro';
+import Breadcrumb from '../components/Breadcrumb.astro';
+import LocalizedText from '../components/LocalizedText.astro';
+import { getLogImportBreadcrumbs } from '../utils/breadcrumb';
+import { generateTemplateMetaDescriptions } from '../utils/meta_description';
+import {
+  getDefaultString,
+  resolveLocalizationKeys,
+} from '../utils/localization';
+import { LOG_IMPORT_STRINGS } from '../scripts/log_import/strings';
+
+const strings = resolveLocalizationKeys(LOG_IMPORT_STRINGS);
+const description = getDefaultString(strings.metaDescription);
+const localizedDescriptions = generateTemplateMetaDescriptions(
+  strings.metaDescription,
+  {},
+  getDefaultString(strings.title) ?? 'Import from game log'
+);
+---
+
+<Page
+  title={strings.title}
+  description={description}
+  localizedDescriptions={localizedDescriptions}
+>
+  <main
+    id="log-import-page"
+    class="log-import"
+    data-strings={JSON.stringify(strings)}
+  >
+    <Breadcrumb breadcrumbs={getLogImportBreadcrumbs()} />
+    <header>
+      <LocalizedText tag="h1" localizationKey={strings.title} />
+      <LocalizedText tag="p" localizationKey={strings.intro} />
+      <p class="log-import-note">
+        <LocalizedText tag="span" localizationKey={strings.where} />
+      </p>
+      <p class="log-import-note">
+        <LocalizedText tag="span" localizationKey={strings.privacy} />
+      </p>
+    </header>
+
+    <!-- A file input in a label: works in every browser, and is the drop
+         target too (page.ts). -->
+    <label id="log-import-drop" class="log-import-drop wrf-panel">
+      <input id="log-import-file" type="file" accept=".log,.txt,text/plain" />
+      <span class="wrf-btn wrf-btn--primary">
+        <LocalizedText tag="span" localizationKey={strings.pick} />
+      </span>
+      <LocalizedText tag="span" localizationKey={strings.drop} />
+      <span id="log-import-file-name" class="log-import-file-name"></span>
+    </label>
+
+    <p id="log-import-status" class="log-import-status" role="status"></p>
+    <div id="log-import-results" class="log-import-results"></div>
+  </main>
+</Page>
+
+<script>
+  import '../scripts/log_import/page.ts';
+</script>
+
+<style>
+  .log-import {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 1rem;
+  }
+  .log-import-note {
+    color: var(--wrf-text-muted);
+    font-size: 0.9rem;
+  }
+  .log-import-drop {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 1rem;
+    margin: 1rem 0;
+    cursor: pointer;
+    border: 1px dashed var(--wrf-border);
+  }
+  .log-import-drop input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+  }
+  .log-import-drop:global(.dragging) {
+    border-color: var(--wrf-accent);
+  }
+  .log-import-file-name {
+    color: var(--wrf-text-muted);
+  }
+
+  /* Built by page.ts. */
+  .log-import-results :global(section) {
+    margin: 1.5rem 0;
+  }
+  .log-import-results :global(.log-import-cards) {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 0.75rem;
+  }
+  .log-import-results :global(.log-import-card) {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.75rem;
+  }
+  .log-import-results :global(.log-import-card h3) {
+    margin: 0;
+    font-size: 1rem;
+  }
+  .log-import-results :global(.log-import-meta) {
+    color: var(--wrf-text-muted);
+    font-size: 0.85rem;
+  }
+  .log-import-results :global(.log-import-parts) {
+    margin: 0;
+    padding-left: 1.1rem;
+    font-size: 0.9rem;
+  }
+  .log-import-results :global(.log-import-skins) {
+    font-size: 0.8rem;
+    color: var(--wrf-text-muted);
+    word-break: break-all;
+  }
+  .log-import-results :global(.log-import-actions) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: auto;
+  }
+  .log-import-results :global(.log-import-warning) {
+    color: var(--wrf-text-muted);
+    font-size: 0.85rem;
+  }
+</style>
