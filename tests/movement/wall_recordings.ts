@@ -3,6 +3,9 @@
  * the wall's normal is measured from the frames (fr_w1_heading.py, F = 720
  * px); the readings (km/h, every 6th frame) are
  * findings/w1-heading-2026-12-02.md's.
+ *
+ * Recordings (D31): file:///mnt/os-shared/dev/wrf-movement-sim/recordings/firing-range/2026-12-01/W1-headon-Loki-max-1.mp4 and the other
+ * W1-<angle>-Loki-max-<n>.mp4 in that folder (30, 45, 60, headon; 1 and 2).
  */
 import { describe, expect, it } from 'vitest';
 import { ExactCollisionWorld } from '../../src/scripts/movement/collision/exact/world';

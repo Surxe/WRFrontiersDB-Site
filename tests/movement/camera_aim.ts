@@ -11,6 +11,9 @@
  * at the game's field of view (findings/d1b-lane-floor-2026-12-02.md), not
  * the fixture's range-based spans: they ignore the rig, and the far
  * readouts follow the focused target.
+ *
+ * Recordings (D31): file:///mnt/os-shared/dev/wrf-movement-sim/recordings/firing-range/2026-12-01/D1b-down20-Loki-max-1.mp4 and the other
+ * D1b-down<felt>-Loki-max-1.mp4 in that folder (20 to 80).
  */
 import { describe, expect, it } from 'vitest';
 import {
