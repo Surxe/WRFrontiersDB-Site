@@ -54,13 +54,13 @@ const TECHS = JSON.parse(
 
 /** The overlay lights about 2 frames before the game reacts. */
 const LAG = 2;
-/** The lane's floor (SM_GridCube top); the spawn stands 15 cm lower, and
- * the lane's edge, about 9 m ahead, is a 15 cm step. */
+/** The lane's floor (SM_GridCube top). The spawn stands on SM_FR_Floor2,
+ * 15 cm lower; between them, 8.25 m ahead, is a 1 m lip at 6774.9. */
 const FLOOR = 6765;
 /**
- * Why some takes diverge end to end (2026-12-05): about 9 m from the spawn
- * the lane is a 15 cm step up. On wave take 3 the capsule (600 cm radius)
- * meets its edge just after the first jump, about 13 degrees off vertical,
+ * Why some takes diverge end to end (2026-12-05): 8.25 m from the spawn the
+ * lane starts with a lip 25 cm above the spawn's floor. On wave take 3 the
+ * capsule (600 cm radius) meets its edge just after the first jump,
  * and WRF's falling ComputeSlideVector (a plain projection, no slope-boost
  * guard; findings/step-4-falling-collisions.md) turns the speed into
  * +870 cm/s upward: the robot flies 4 to 6 m high. The recording shows no
@@ -69,7 +69,7 @@ const FLOOR = 6765;
  * map (`it.fails`: they flag the day they pass); their model checks run
  * on the flat floor.
  */
-const MAP_DIVERGES = 'the lane step launches it (see above)';
+const MAP_DIVERGES = 'the lane edge launches it (see above)';
 /** Frames the focus trails the view (findings/update-order-2026-12-03.md). */
 const FOCUS_DELAY = 2;
 /** EnemyFocusDropOffAreaRadius, 0.3 of 1920 px, at F = 720 px. */
