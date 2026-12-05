@@ -13,8 +13,8 @@
  *   per game frame: the game's frame counter steps by one);
  * - readouts (km/h) and the HUD's dash frames, per game frame, to compare.
  *
- * Start: the map's player start labelled "Firing Range"
- * (BP_TeamPlayerStart at -39200, -33800, 6792, yaw 90 = east on the map, in
+ * Start: drive mode's spawn 1, the player start labelled "Firing Range" in
+ * Maps/FiringRange.json (-39200, -33800, 6792, yaw 90 = east on the map, in
  * front of the lane's 0 m mark), a new robot (gravity scale 1.2 until its
  * first Jump ends).
  */
@@ -86,8 +86,9 @@ export function readoutError(kmh: number[], f: number, v: number): number {
 
 /** Frames the focus trails the view (findings/update-order-2026-12-03.md). */
 export const FOCUS_DELAY = 2;
-/** The player start labelled "Firing Range" (map export, actors.jsonl). */
-export const FIRING_RANGE_START = vec(-39200, -33800, 6792);
+/** The spawn every take starts from: the Firing Range's player start
+ * labelled "Firing Range", drive mode's `spawn=1` (Maps/FiringRange.json). */
+export const FIRING_RANGE_LABEL = 'Firing Range';
 /** The lane's target dummies (SDummySpawner roots): 350 m (302 m along the
  * lane, 37 m left of it) and 500 m. The 1000 m spawner (-39211, 66529) is
  * left out: in every take the range readout follows the 500 m dummy (501 m
@@ -162,13 +163,18 @@ export function replay(
   options: ReplayOptions = {}
 ): ReplayResult {
   const map = MAPS.find((m) => m.id === 'FiringRange')!;
-  const { world } = loadMap(map);
+  const { world, spawns } = loadMap(map);
+  const start = spawns[0];
+  if (start?.label?.en !== FIRING_RANGE_LABEL)
+    throw new Error(
+      `FiringRange spawn 1 is ${start?.label?.en ?? 'missing'}, not the "${FIRING_RANGE_LABEL}" start the takes begin at`
+    );
   const s = driveSession({
     world,
     chassisId: 'BP_Module_Tyr_Chassis.0',
     torsoId: 'BP_Module_Pursuer_Torso.0',
-    spawn: FIRING_RANGE_START,
-    spawnYaw: 90,
+    spawn: vec(...start.position),
+    spawnYaw: start.yaw,
     mapId: 'FiringRange',
     cameraRig: 'side',
   });

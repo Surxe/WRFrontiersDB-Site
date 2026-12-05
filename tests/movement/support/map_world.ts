@@ -14,7 +14,7 @@ import { startPoint } from '../../../src/scripts/movement/start_point';
 import { ROBOT_CAPSULE } from '../../../src/scripts/movement/rules/tuned_movement';
 import type { Vec3 } from '../../../src/scripts/movement/math/vec';
 import { spawnPins } from '../../../src/scripts/map_viewer/pins';
-import type { MapPins } from '../../../src/types/map';
+import type { MapPins, Pin } from '../../../src/types/map';
 import { DATA } from './drive_session';
 
 export interface MapEntry {
@@ -41,6 +41,8 @@ export interface LoadedMap {
   world: ExactCollisionWorld;
   /** The mode loaded (the viewer's default: the map's first). */
   mode: string | null;
+  /** The mode's spawn pins, in drive mode's order (`spawn=1` is the first). */
+  spawns: Pin[];
   /** One start per spawn pin; the stand-in alone when there are none. */
   starts: MapStart[];
 }
@@ -65,5 +67,5 @@ export function loadMap(map: MapEntry, mode?: string | null): LoadedMap {
           yaw: pin.yaw,
         }))
       : [{ ...startPoint(world, null, pins.playable_box, half), yaw: 0 }];
-  return { world, mode: chosen, starts };
+  return { world, mode: chosen, spawns, starts };
 }
