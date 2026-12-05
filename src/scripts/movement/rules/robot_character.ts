@@ -195,9 +195,9 @@ export class RobotCharacter {
       },
       {
         name: 'Dash cooldown',
-        value: `${d.cooldown} s from activation${dash.cooldownRemaining > 0 ? ` (${dash.cooldownRemaining.toFixed(2)} s left)` : ''}`,
-        source: 'data',
-        note: "Ability.json cooldown; USAbility's CooldownPolicy default 0 starts it when the active state starts (0x1452cefe0)",
+        value: `${dash.cooldown} s from activation${dash.cooldownRemaining > 0 ? ` (${dash.cooldownRemaining.toFixed(2)} s left)` : ''}`,
+        source: 'finding',
+        note: `the HUD's 1.2 s (72 frames, Loki and Tyr, Gearhead on or off); Ability.json says ${d.cooldown} s, cause unknown (known gap). USAbility's CooldownPolicy default 0 starts it when the active state starts (0x1452cefe0)`,
       },
       {
         name: 'Dash direction',
