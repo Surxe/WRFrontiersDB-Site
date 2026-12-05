@@ -36,12 +36,15 @@ const mapLabel = (map: GameMap): LocalizationKey =>
   (map.id === 'FiringRange'
     ? strings.firingRange
     : { InvariantString: map.id });
-const modeLabel = (mode: MapMode): LocalizationKey =>
-  mode.name ?? { InvariantString: mode.id };
 const maps = sortMaps(
   Object.values(getParseObjects<GameMap>('Objects/Map.json')),
   (map) => getDefaultString(mapLabel(map)) ?? map.id
 );
+// A map no game mode plays on has a mode of its own, named after the map.
+const modeLabel = (mode: MapMode): LocalizationKey => {
+  const own = maps.find(({ id }) => id === mode.id);
+  return mode.name ?? (own ? mapLabel(own) : { InvariantString: mode.id });
+};
 // Every mode any map has, in the order the maps list them.
 const modes = new Map<string, MapMode>();
 for (const map of maps) {
