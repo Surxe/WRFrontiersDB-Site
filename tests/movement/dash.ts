@@ -341,7 +341,7 @@ describe('dash actions per update (step 6 action pseudocode)', () => {
 });
 
 describe('dash state machine (base ability, session 5 static read)', () => {
-  it('starts on the press update, has a 1.5 s cooldown from activation, and holding dashes once', () => {
+  it('starts on the press update, has a cooldown from activation, and holding dashes once', () => {
     const r = standing();
     const d = r.dash;
     let pressUpdate = -1;
@@ -361,24 +361,31 @@ describe('dash state machine (base ability, session 5 static read)', () => {
     expect(second).toBe(-1);
   });
 
-  it('a press during the cooldown dashes when it ends; a released one does not', () => {
+  it('a press held over the cooldown dashes when it ends; a released one does not', () => {
     const r = standing();
     step(r, { dash: true });
-    for (let i = 0; i < 80; i++) step(r);
+    let done = 0;
+    while (r.dash.state !== 'inactive' && done < 100) {
+      step(r);
+      done++;
+    }
     expect(r.dash.state).toBe('inactive');
     // Press and hold through the rest of the cooldown.
     let restart = -1;
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 40; i++) {
       step(r, { dash: true });
       if (restart < 0 && r.dash.isActive) restart = i;
     }
-    // Cooldown 1.5 s = 90 updates from activation; 81 have passed.
-    expect(restart).toBeGreaterThan(5);
-    expect(restart).toBeLessThan(12);
+    // Cooldown 1.2 s from activation = Loki's InitialDuration, so it ends with
+    // the active state: the HUD's blank icon at +71, ready at +72 (CD takes,
+    // findings/techs-windows-2026-12-04.md), and a held Shift fires then.
+    expect(restart).toBeLessThanOrEqual(1);
+    expect(1 + done + restart).toBeGreaterThanOrEqual(72);
+    expect(1 + done + restart).toBeLessThanOrEqual(75);
 
     const q = standing();
     step(q, { dash: true });
-    for (let i = 0; i < 80; i++) step(q);
+    for (let i = 0; i < done - 10; i++) step(q);
     step(q, { dash: true });
     for (let i = 0; i < 40; i++) step(q);
     expect(q.dash.state).toBe('idle');
