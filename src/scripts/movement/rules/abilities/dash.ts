@@ -43,6 +43,15 @@ import type { TunedCharacterMovement } from '../tuned_movement';
 import { BaseAbility } from './base_ability';
 import { dashDirection } from './dash_direction';
 
+/**
+ * The dash cooldown used, s: the HUD's 72 frames (1.2 s) on Loki and Tyr, with
+ * and without the talent Gearhead (findings/techs-windows-2026-12-04.md), in
+ * place of the data's 1.5 s (`DashData.cooldown`, kept for the readout).
+ * Ethan, 2026-12-04: use 1.2 s until the source is known (perhaps server code
+ * overriding it); a known gap.
+ */
+export const DASH_COOLDOWN_MEASURED = 1.2;
+
 /** The regen blocker's holder name (the ability object in game). */
 export const DASH_HOLDER = 'Dash Thrusters';
 
@@ -194,7 +203,7 @@ export class DashAbility extends BaseAbility {
     private readonly fuel: GameplayResource,
     readonly data: DashData
   ) {
-    super(data.initialDuration, data.cooldown);
+    super(data.initialDuration, DASH_COOLDOWN_MEASURED);
     this.actions = data.actions.map((a) => new DashActionState(a, this));
   }
 

@@ -21,7 +21,7 @@
  *   open, findings/techs-windows-2026-12-04.md);
  * - dash cooldown (HUD blanks 141/213/288/361 and 177/249/325/405):
  *   file:///mnt/os-shared/dev/wrf-movement-sim/recordings/firing-range/2026-12-04/CD-gearhead-Tyr-max-1.mp4,
- *   file:///mnt/os-shared/dev/wrf-movement-sim/recordings/firing-range/2026-12-04/CD-none-Tyr-max-1.mp4; the 1.2 s is set per test below;
+ *   file:///mnt/os-shared/dev/wrf-movement-sim/recordings/firing-range/2026-12-04/CD-none-Tyr-max-1.mp4; the sim uses that 1.2 s;
  * - camera sensitivity: file:///mnt/os-shared/dev/wrf-movement-sim/recordings/firing-range/2026-12-04/SENS-31-Tyr-max-1.mp4 (also 15, 62)
  *   with reads/mouse-2026-12-04.csv; not modelled;
  * - repulsor: file:///mnt/os-shared/dev/wrf-movement-sim/recordings/firing-range/2026-11-29/TECH-repulsor-Artemis-13-1.mp4; not in the MVP.
@@ -67,7 +67,7 @@ interface Setup {
   priorDash?: boolean;
   /** Default `side`, the right shoulder: both takes' camera. */
   cameraRig?: 'side' | 'central';
-  /** The dash cooldown measured on the HUD, s (data: 1.5). */
+  /** A dash cooldown other than the sim's (the HUD's 1.2 s), s. */
   cooldown?: number;
 }
 
@@ -220,7 +220,7 @@ describe('wave dash (Tyr)', () => {
     // Held out: through dash 4; opening scale 1.0 and 1.2 both fit.
     ['wave1', tyr, 14, 6, [744]],
     // Held out: all six dashes; the last needs the HUD's 1.2 s cooldown.
-    ['wave2', { ...tyr, priorJump: true, cooldown: 1.2 }, 8, 6, [668, 884]],
+    ['wave2', { ...tyr, priorJump: true }, 8, 6, [668, 884]],
   ])('%s: peaks, jumps and landings', (name, setup, tolerance, n, lands) => {
     const take = TECHS[name];
     const r = run(take, setup);
@@ -252,7 +252,7 @@ describe('wave dash (Tyr)', () => {
 /** file:///mnt/os-shared/dev/wrf-movement-sim/recordings/firing-range/2026-11-29/TECH-surfdash-Tyr-max-1.mp4 */
 describe('surf dash (Tyr), through the fifth dash', () => {
   it('peaks and jumps as recorded', () => {
-    const r = run(TECHS.sdash, { ...tyr, cooldown: 1.2 });
+    const r = run(TECHS.sdash, tyr);
     for (const [seen, sim] of peaks(TECHS.sdash, r.kmh))
       expect(Math.abs(sim - seen)).toBeLessThanOrEqual(8);
     expect(r.jumps.length).toBe(5);
