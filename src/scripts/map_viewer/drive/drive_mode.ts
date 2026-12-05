@@ -76,6 +76,8 @@ export interface SpawnPin {
   position: Point;
   yaw: number;
   team?: number;
+  /** Its spawn-screen name (the firing range's), English shown. */
+  label?: { en?: string };
 }
 
 /** Frames without change before drive mode stops asking for frames. */
@@ -93,7 +95,7 @@ export interface DriveStart {
   /** The game mode shown (a key of the file's `modes`); null: none. */
   mode: string | null;
   /** The mode's spawn pins, the first team's first (pins.ts spawnPins);
-   * empty when it has none (the firing range, the tutorial). */
+   * empty when it has none. */
   spawns: readonly SpawnPin[];
   /** The pins' playable box, for a start when there is no spawn. */
   playableBox: readonly [Point, Point] | null;
@@ -465,13 +467,19 @@ export class DriveMode {
     this.ctx.requestFrame();
   }
 
-  /** "spawn 3 of 14 (team 1)", for the HUD. */
+  /** "spawn 3 of 14 (team 1)" or "spawn 1 of 4 (Firing Range)", for the HUD. */
   private spawnLabel(): string {
     const { spawns } = this.start;
     if (spawns.length === 0) return 'no spawn pins: playable-area start (T)';
     const pin = spawns[this.spawnIndex];
-    const team = pin.team === undefined ? '' : ` (team ${pin.team})`;
-    return `spawn ${this.spawnIndex + 1} of ${spawns.length}${team}: T respawn, N next`;
+    const name = pin.label?.en;
+    const which =
+      name !== undefined
+        ? ` (${name})`
+        : pin.team === undefined
+          ? ''
+          : ` (team ${pin.team})`;
+    return `spawn ${this.spawnIndex + 1} of ${spawns.length}${which}: T respawn, N next`;
   }
 
   /** The mesh pose's inputs: the chassis animation values (a labelled

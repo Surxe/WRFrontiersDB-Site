@@ -7,7 +7,9 @@ import type { LocalizationKey } from './localization';
 
 /** A game mode playable on a map. */
 export interface MapMode {
-  /** The mode's own sublevel suffix, e.g. `Spearhead`. */
+  /** The mode's own sublevel suffix, e.g. `Spearhead`; on a map no game
+   * mode plays on (the firing range, the tutorial), the map's own id: that
+   * mode's pins are the map's persistent level's, and it has no name. */
   id: string;
   name?: LocalizationKey;
   /** `OBJID_GameMode::DA_GameMode_<id>.0`, where the GameMode is parsed. */
@@ -68,6 +70,12 @@ export interface Pin {
   zone_radius?: number;
   /** Power-ups a spawner spawns (`Objects/Powerup.json` ids). */
   powerup_ids?: string[];
+  /** A spawn's name on the spawn screen (the firing range's: "Firing
+   * Range", "Bot Arena", ...). */
+  label?: LocalizationKey;
+  /** The label's source text, where the game's English differs ("Moving
+   * Robot" for "Moving Target"). */
+  label_source?: string;
 }
 
 /** `Maps/<Map>.json`. */
