@@ -21,14 +21,11 @@ import {
   ASSUMED,
   dashPeaks,
   loadExactTake,
+  readoutError,
   replay,
   type ExactTake,
   type ReplayResult,
 } from './support/exact_replay';
-
-/** The speed readout trails the simulated speed by 3 frames (fitted on all
- * three takes: 3 or 4 is best, rms over the chain). */
-const READOUT_LAG = 3;
 
 const TAKES = ['WAVENT-Tyr-max-2', 'WAVENT-Tyr-max-3', 'WAVENT-Tyr-max-4'];
 const cache = new Map<string, { take: ExactTake; run: ReplayResult }>();
@@ -56,8 +53,8 @@ function readouts(take: ExactTake): [number, number][] {
 
 function rms(take: ExactTake, run: ReplayResult, from: number, to: number) {
   const e = readouts(take)
-    .filter(([f]) => f >= from && f < to && f >= READOUT_LAG)
-    .map(([f, v]) => run.kmh[f - READOUT_LAG] - v);
+    .filter(([f]) => f >= from && f < to)
+    .map(([f, v]) => readoutError(run.kmh, f, v));
   return Math.sqrt(e.reduce((a, x) => a + x * x, 0) / e.length);
 }
 
@@ -79,9 +76,9 @@ describe.each(TAKES)('%s, exact inputs', (name) => {
     );
   });
 
-  it('accelerates as recorded before the first dash (readout rms < 3 km/h)', () => {
+  it('accelerates as recorded before the first dash (readout rms < 1 km/h)', () => {
     const { take, run } = get(name);
-    expect(rms(take, run, 0, take.dashes[0])).toBeLessThan(3);
+    expect(rms(take, run, 0, take.dashes[0])).toBeLessThan(1);
   });
 
   it('peaks within 20 km/h of each recorded dash peak', () => {
@@ -91,9 +88,12 @@ describe.each(TAKES)('%s, exact inputs', (name) => {
   });
 
   // The target: the replay as the game. Fails today (peaks off by up to 18
-  // km/h, readout rms 5 to 8 over the chain): the dash's aim frame and the
-  // focus ring decide each mid-flick dash (one frame is about 5 degrees of
-  // pitch and up to 30 km/h). When this passes, make it an `it`.
+  // km/h, readout rms 4 to 6 over the chain). The aim is the dash frame's own
+  // (settled, findings/techs-linux-2026-12-04.md section 5), so what decides
+  // each mid-flick dash is its game frame (the overlay's Shift + 2 is one
+  // after the HUD's blank in 9 of 15) and the focus ring's edge: one frame is
+  // about 5 degrees of pitch and up to 30 km/h. When this passes, make it an
+  // `it`.
   it.fails(
     'matches the game: every peak within 3 km/h, readout rms < 3 km/h',
     () => {
