@@ -33,7 +33,7 @@ import {
 } from '../../../src/scripts/movement/math/vec';
 import type { MovementSession } from '../../../src/scripts/movement/session';
 import { driveSession } from './drive_session';
-import { loadMap, MAPS } from './map_world';
+import { firingRangeStart } from './map_world';
 
 export interface ExactTake {
   take: string;
@@ -86,9 +86,6 @@ export function readoutError(kmh: number[], f: number, v: number): number {
 
 /** Frames the focus trails the view (findings/update-order-2026-12-03.md). */
 export const FOCUS_DELAY = 2;
-/** The spawn every take starts from: the Firing Range's player start
- * labelled "Firing Range", drive mode's `spawn=1` (Maps/FiringRange.json). */
-export const FIRING_RANGE_LABEL = 'Firing Range';
 /** The lane's target dummies (SDummySpawner roots): 350 m (302 m along the
  * lane, 37 m left of it) and 500 m. The 1000 m spawner (-39211, 66529) is
  * left out: in every take the range readout follows the 500 m dummy (501 m
@@ -162,19 +159,13 @@ export function replay(
   take: ExactTake,
   options: ReplayOptions = {}
 ): ReplayResult {
-  const map = MAPS.find((m) => m.id === 'FiringRange')!;
-  const { world, spawns } = loadMap(map);
-  const start = spawns[0];
-  if (start?.label?.en !== FIRING_RANGE_LABEL)
-    throw new Error(
-      `FiringRange spawn 1 is ${start?.label?.en ?? 'missing'}, not the "${FIRING_RANGE_LABEL}" start the takes begin at`
-    );
+  const { world, spawn, yaw } = firingRangeStart();
   const s = driveSession({
     world,
     chassisId: 'BP_Module_Tyr_Chassis.0',
     torsoId: 'BP_Module_Pursuer_Torso.0',
-    spawn: vec(...start.position),
-    spawnYaw: start.yaw,
+    spawn,
+    spawnYaw: yaw,
     mapId: 'FiringRange',
     cameraRig: 'side',
   });
