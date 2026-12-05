@@ -4,6 +4,12 @@
  * (J1, F1, F2), on Loki from the exported data. Force timing against
  * 09-editor.md 2.3 (UE 5.4.4, measured headless). Each test names its
  * source; the firing range checks the game later (session 7).
+ *
+ * Recordings (D31): lone jump file:///mnt/os-shared/dev/wrf-movement-sim/recordings/firing-range/2026-11-29/J1-tap-Loki-max-1.mp4 (to -5)
+ * and J1-hold-Loki-max-1.mp4 (to -3), same folder; F1
+ * file:///mnt/os-shared/dev/wrf-movement-sim/recordings/firing-range/2026-11-29/F1-Siren-max-1.mp4, F1-Artemis-13-1.mp4. The tests here are
+ * against the code; the recorded values are in the F1 describe and
+ * tech_recordings.ts (G1b).
  */
 import { describe, expect, it } from 'vitest';
 import { f32, vec, ZERO } from '../../src/scripts/movement/math/vec';
