@@ -32,6 +32,16 @@ import { Stage, toUeSpace, ueDirection } from '../../viewer3d/stage';
 import type { Assembly } from '../../robot/assembly';
 import type { ModulePlacement } from '../../robot/model/mount';
 import type { Vec3 } from '../../../types/model';
+import type { SubMaterial } from '../../../types/model_render';
+import { paintEnvironment, type LoadedRender } from './painted';
+
+/** A build's paint, per placement (in Assembly.placements order): its render
+ * model (null: none, drawn untextured) and the sub-materials of the Material
+ * on its slot (null: the part's own paint). */
+export interface BuildPaint {
+  renders: (LoadedRender | null)[];
+  subMaterials: (readonly SubMaterial[] | null)[];
+}
 
 /** What to draw: one build in its module colors, or two compared. */
 export interface ViewerContent {
@@ -43,6 +53,9 @@ export interface ViewerContent {
   b: Assembly | null;
   mesh: boolean;
   hitbox: boolean;
+  /** Draw the meshes painted (each build in its own paint, also while
+   * comparing), or null for the module / diff colors. */
+  paint: { a: BuildPaint; b: BuildPaint | null } | null;
 }
 
 /** A part label for the axis views, pointing at `anchor` (UE, as
@@ -126,6 +139,8 @@ export class ModelViewer extends Stage {
   private view: ViewName | null = null;
   private diffRasters: Partial<Record<ViewName, DiffRaster>> = {};
   private framed = false;
+  /** Made on the first painted draw. */
+  private environment: THREE.Texture | null = null;
 
   constructor(container: HTMLElement, names: BuildNames) {
     super(container, { fov: FIELD_OF_VIEW, near: 1, far: 1e5 });
@@ -361,25 +376,44 @@ export class ModelViewer extends Stage {
     const draw = (
       group: THREE.Group,
       assembly: Assembly,
-      placement: ModulePlacement,
+      index: number,
       colorOf: ZoneColorFn,
-      meshOpacity = 1
+      meshOpacity = 1,
+      paint: BuildPaint | null = null
     ): void => {
+      const placement: ModulePlacement = assembly.placements[index];
       const model = placement.modelId
         ? assembly.models.get(placement.modelId)
         : undefined;
       if (!model) return;
+      const render = paint?.renders[index] ?? null;
       addModel(group, model, placement.world, colorOf, {
         ...layers,
         meshOpacity,
+        paint: render
+          ? {
+              render,
+              subMaterials: paint?.subMaterials[index] ?? null,
+              environment,
+            }
+          : undefined,
       });
     };
 
+    if (content.paint) this.environment ??= paintEnvironment(this.renderer);
+    const environment = this.environment;
     const { a, b } = content;
+    const paintA = content.paint?.a ?? null;
+    const paintB = content.paint?.b ?? null;
     if (!b) {
-      a.placements.forEach((placement, i) =>
-        draw(this.modelsA, a, placement, (zone) =>
-          partColor(content.colors, i, zone)
+      a.placements.forEach((_, i) =>
+        draw(
+          this.modelsA,
+          a,
+          i,
+          (zone) => partColor(content.colors, i, zone),
+          1,
+          paintA
         )
       );
       return;
@@ -392,28 +426,31 @@ export class ModelViewer extends Stage {
     const apart = this.compareLayout === 'side';
     const changedOpacity = apart ? 1 : CHANGED_MESH_OPACITY;
     const { sharedA, sharedB } = diffPlacements(a.placements, b.placements);
-    a.placements.forEach((placement, i) =>
+    // Painted, a shared part overlapping shows A's paint.
+    a.placements.forEach((_, i) =>
       sharedA[i]
-        ? draw(this.modelsA, a, placement, flat(DIFF_COLORS.shared))
+        ? draw(this.modelsA, a, i, flat(DIFF_COLORS.shared), 1, paintA)
         : draw(
             this.modelsA,
             a,
-            placement,
+            i,
             flat(DIFF_COLORS.aOnly),
-            changedOpacity
+            changedOpacity,
+            paintA
           )
     );
-    b.placements.forEach((placement, i) => {
+    b.placements.forEach((_, i) => {
       if (!sharedB[i]) {
         draw(
           this.modelsB,
           b,
-          placement,
+          i,
           flat(DIFF_COLORS.bOnly),
-          changedOpacity
+          changedOpacity,
+          paintB
         );
       } else if (apart) {
-        draw(this.modelsB, b, placement, flat(DIFF_COLORS.shared));
+        draw(this.modelsB, b, i, flat(DIFF_COLORS.shared), 1, paintB);
       }
     });
     if (!apart) return;

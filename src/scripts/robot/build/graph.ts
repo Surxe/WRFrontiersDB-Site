@@ -205,6 +205,33 @@ export function toPresetModules(
 }
 
 /**
+ * The slot key of each entry of a preset's module list (the mount location it
+ * fills), or null for an entry that is skipped by `include` or under a
+ * skipped entry. Placements (robot/model/mount.ts) follow the list's order.
+ */
+export function presetSlotKeys(
+  modules: readonly CharacterPresetModule[],
+  include: (moduleId: string) => boolean = () => true
+): (SlotKey | null)[] {
+  const paths: (string[] | null)[] = [];
+  return modules.map((entry, i) => {
+    const parent = entry.parent_socket_index;
+    const parentPath = parent < 0 ? [] : paths[parent];
+    if (
+      parentPath === null ||
+      parentPath === undefined ||
+      !include(refToId(entry.module_ref))
+    ) {
+      paths[i] = null;
+      return null;
+    }
+    const path = parent < 0 ? [] : [...parentPath, entry.socket_name];
+    paths[i] = path;
+    return slotKeyForPath(path);
+  });
+}
+
+/**
  * The selection a preset's module list describes (inverse of
  * {@link toPresetModules}). Needs no tables, so build-time pages can use it to
  * emit viewer deep links. `include` filters entries (a skipped entry also skips
@@ -214,19 +241,9 @@ export function selectionFromPreset(
   modules: readonly CharacterPresetModule[],
   include: (moduleId: string) => boolean = () => true
 ): BuildSelection {
-  const paths: (string[] | null)[] = [];
   const selection: BuildSelection = {};
-  modules.forEach((entry, i) => {
-    const parent = entry.parent_socket_index;
-    const parentPath = parent < 0 ? [] : paths[parent];
-    const moduleId = refToId(entry.module_ref);
-    if (parentPath === null || parentPath === undefined || !include(moduleId)) {
-      paths[i] = null;
-      return;
-    }
-    const path = parent < 0 ? [] : [...parentPath, entry.socket_name];
-    paths[i] = path;
-    selection[slotKeyForPath(path)] = moduleId;
+  presetSlotKeys(modules, include).forEach((key, i) => {
+    if (key !== null) selection[key] = refToId(modules[i].module_ref);
   });
   return selection;
 }

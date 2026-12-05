@@ -6,7 +6,8 @@
 //
 // Slots: "head" sits right of the title, "intro" between the head and the
 // dropdowns, "builder" is the dropdowns' initial content, and the default slot
-// goes below them.
+// goes below them. Below all of it, the build's paint picker (#{paintId}),
+// filled by ui/paint_picker.ts once the paints load.
 import LocalizedText from '../LocalizedText.astro';
 import { getDefaultString } from '../../utils/localization';
 import type { LocalizationKey } from '../../types/localization';
@@ -18,6 +19,7 @@ interface Props {
   titleId: string;
   title: LocalizationKey;
   builderId: string;
+  paintId: string;
   /** Names the panel (aria-label, relocalized via data-model-aria-label). */
   ariaLabel: keyof ModelStrings;
   strings: ModelStrings;
@@ -30,6 +32,7 @@ const {
   titleId,
   title,
   builderId,
+  paintId,
   ariaLabel,
   strings,
   hidden,
@@ -52,6 +55,12 @@ const {
     <slot name="builder" />
   </div>
   <slot />
+  <label class="model-paint-row">
+    <LocalizedText tag="span" localizationKey={strings.paint} />
+    <select id={paintId} disabled>
+      <option value="">{getDefaultString(strings.paintLoading)}</option>
+    </select>
+  </label>
 </aside>
 
 <style>
@@ -82,6 +91,13 @@ const {
   .model-build-panel :global(.model-placeholder) {
     margin: 0;
     color: var(--wrf-text-muted);
+    font-size: 0.85rem;
+  }
+
+  .model-paint-row {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
     font-size: 0.85rem;
   }
 

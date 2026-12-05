@@ -14,12 +14,17 @@ import { assemble, ModelCache, type Assembly } from '../robot/assembly';
 import {
   fetchModuleModel,
   loadBuildCodec,
+  loadPaintTables,
   loadRobotTables,
   type RobotTables,
 } from '../robot/data';
 import type { BuildCodec } from '../robot/build/code';
 import { buildCompatibilityIndex } from '../robot/build/compatibility';
-import { resolveBuild, toPresetModules } from '../robot/build/graph';
+import {
+  presetSlotKeys,
+  resolveBuild,
+  toPresetModules,
+} from '../robot/build/graph';
 import { slotKeyMatcher, type SlotKeyMatcher } from '../robot/build/params';
 import { BuildStore } from '../robot/build/store';
 import { CompareStore, toOverrides } from '../robot/build/compare';
@@ -38,7 +43,17 @@ import {
 } from '../robot/hitbox_area/views';
 import type { ResolvedBuild } from '../robot/build/types';
 import { localizePage } from '../localization';
-import { ModelViewer } from './render/viewer';
+import { ModelViewer, type BuildPaint } from './render/viewer';
+import { RenderCache } from './render/painted';
+import {
+  paintChoices,
+  slotMaterials,
+  validPaint,
+  type PaintSelection,
+  type PaintTables,
+} from '../robot/paint/selection';
+import { renderPaintPicker } from './ui/paint_picker';
+import type { CharacterPresetModule } from '../../types/character_preset';
 import { isCompareLayout, type CompareLayout } from './render/compare_layout';
 import {
   buildColors,
@@ -104,6 +119,9 @@ function pageElements() {
     compareReset: requireElement('model-compare-reset', HTMLButtonElement),
     meshBox: requireElement('model-mesh', HTMLInputElement),
     hitboxBox: requireElement('model-hitbox', HTMLInputElement),
+    paintBox: requireElement('model-paint', HTMLInputElement),
+    paintA: requireElement('model-paint-a', HTMLSelectElement),
+    paintB: requireElement('model-paint-b', HTMLSelectElement),
     fullscreen: requireElement('model-fullscreen', HTMLButtonElement),
     touchHint: requireElement('model-touch-hint', HTMLElement),
     recenter: requireElement('model-recenter', HTMLButtonElement),
@@ -168,6 +186,15 @@ export class ModelPage {
   /** The URL asked for Compare on (turned on once the page is wired up). */
   private readonly compareOnLoad: boolean;
   private readonly models = new ModelCache(fetchModuleModel);
+  private readonly renders = new RenderCache();
+  /** Loaded once, after the first build is drawn or when painting turns on. */
+  private paintTables: Promise<PaintTables> | null = null;
+  private paintA: PaintSelection;
+  private paintB: PaintSelection;
+  /** The paint drawn with `drawn`; null: module colors. */
+  private paint: { a: BuildPaint; b: BuildPaint | null } | null = null;
+  /** Paint loads can overlap; only the latest may draw. */
+  private paintGeneration = 0;
   private readonly partRefs: PartRefs;
   private readonly isSlotKey: SlotKeyMatcher;
   /** Why the URL's build codes were ignored, shown until the build changes. */
@@ -190,6 +217,9 @@ export class ModelPage {
     a: Assembly;
     b: Assembly | null;
     colors: BuildColors;
+    /** The module lists A and B were assembled from (placement order). */
+    listA: CharacterPresetModule[];
+    listB: CharacterPresetModule[] | null;
   } | null = null;
   private measurement: HitboxMeasurement | null = null;
   private comparison: ComparisonMeasurement | null = null;
@@ -217,6 +247,9 @@ export class ModelPage {
     this.partRefs = new PartRefs(el.partRefs);
     el.meshBox.checked = state.mesh;
     el.hitboxBox.checked = state.hitbox;
+    el.paintBox.checked = state.paint;
+    this.paintA = state.paintA;
+    this.paintB = state.paintB;
     this.compareOnLoad = state.compare !== null || state.compareBuild !== null;
     this.compareLayout = state.compareLayout;
     viewer?.setCompareLayout(state.compareLayout);
@@ -373,6 +406,10 @@ export class ModelPage {
         this.redraw();
       });
     }
+    el.paintBox.addEventListener('change', () => {
+      this.syncUrl();
+      void this.refreshPaint();
+    });
 
     // Reflect the resolved state back into the URL so the landing view (deep
     // linked or default) is immediately shareable. A link whose codes could
@@ -399,6 +436,9 @@ export class ModelPage {
         compareLayout: this.compareLayout,
         mesh: this.el.meshBox.checked,
         hitbox: this.el.hitboxBox.checked,
+        paint: this.el.paintBox.checked,
+        paintA: this.paintA,
+        paintB: this.paintB,
       },
       this.isSlotKey,
       this.codec
@@ -444,13 +484,17 @@ export class ModelPage {
       this.renderAreas();
     }
     try {
+      const listA = toPresetModules(build);
+      const listB = cmp ? toPresetModules(cmp.b) : null;
       const [a, b] = await Promise.all([
-        assemble(toPresetModules(build), this.tables, this.models),
-        cmp ? assemble(toPresetModules(cmp.b), this.tables, this.models) : null,
+        assemble(listA, this.tables, this.models),
+        listB ? assemble(listB, this.tables, this.models) : null,
       ]);
       if (generation !== this.generation) return;
-      this.drawn = { a, b, colors: buildColors(build) };
+      this.drawn = { a, b, colors: buildColors(build), listA, listB };
+      this.paint = null;
       this.redraw();
+      void this.refreshPaint();
       const missing = new Set([
         ...a.missingModels,
         ...(b?.missingModels ?? []),
@@ -486,15 +530,129 @@ export class ModelPage {
   private redraw(): void {
     if (!this.viewer || !this.drawn) return;
     this.viewer.show({
-      ...this.drawn,
+      a: this.drawn.a,
+      b: this.drawn.b,
+      colors: this.drawn.colors,
       mesh: this.el.meshBox.checked,
       hitbox: this.el.hitboxBox.checked,
+      paint: this.paint,
     });
     // show() resets the diff image; keep the one measured for these builds.
     if (this.drawn.b && this.comparison) {
       this.viewer.setDiffRasters(diffRasters(this.comparison));
     }
     this.renderLabels();
+  }
+
+  /** The paint tables, loading them (and filling the pickers) on first use. */
+  private loadPaint(): Promise<PaintTables> {
+    if (!this.paintTables) {
+      const loading = loadPaintTables();
+      this.paintTables = loading;
+      void loading.then(
+        (tables) => this.renderPaintPickers(tables),
+        (err: unknown) => console.error('paint tables:', err)
+      );
+      return loading;
+    }
+    return this.paintTables;
+  }
+
+  private renderPaintPickers(tables: PaintTables): void {
+    // Ids the data does not know are dropped (and named in the status line).
+    const a = validPaint(this.paintA, tables);
+    const b = validPaint(this.paintB, tables);
+    this.paintA = a.paint;
+    this.paintB = b.paint;
+    const dropped = [...a.dropped, ...b.dropped];
+    if (dropped.length > 0) {
+      // The URL was written before the tables loaded; drop them there too.
+      this.syncUrl();
+      this.notice = this.text.t('statusPaintDropped', {
+        ids: dropped.join(', '),
+      });
+      this.el.status.textContent = this.notice;
+    }
+    const choices = paintChoices(tables);
+    const pick = (side: 'a' | 'b') => (paint: PaintSelection) => {
+      if (side === 'a') this.paintA = paint;
+      else this.paintB = paint;
+      // Picking a paint is asking to see it.
+      this.el.paintBox.checked = true;
+      this.syncUrl();
+      void this.refreshPaint();
+    };
+    renderPaintPicker(
+      this.el.paintA,
+      choices,
+      this.paintA,
+      this.text,
+      pick('a')
+    );
+    renderPaintPicker(
+      this.el.paintB,
+      choices,
+      this.paintB,
+      this.text,
+      pick('b')
+    );
+  }
+
+  /** Load what the drawn builds need to be painted, then draw them painted;
+   * or back to the module colors when painting is off. */
+  private async refreshPaint(): Promise<void> {
+    const generation = ++this.paintGeneration;
+    const drawn = this.drawn;
+    if (!drawn) return;
+    if (!this.el.paintBox.checked) {
+      // The pickers still fill in, ready for a pick.
+      void this.loadPaint();
+      if (this.paint) {
+        this.paint = null;
+        this.redraw();
+      }
+      return;
+    }
+    try {
+      const tables = await this.loadPaint();
+      const buildPaint = async (
+        assembly: Assembly,
+        list: CharacterPresetModule[],
+        paint: PaintSelection
+      ): Promise<BuildPaint> => {
+        const keys = presetSlotKeys(list);
+        const bySlot = slotMaterials(
+          paint,
+          keys.filter((key): key is string => key !== null),
+          tables
+        );
+        const renders = await Promise.all(
+          assembly.placements.map((placement) =>
+            placement.modelId ? this.renders.load(placement.modelId) : null
+          )
+        );
+        return {
+          renders,
+          subMaterials: keys.map((key) =>
+            key === null ? null : (bySlot[key]?.sub_materials ?? null)
+          ),
+        };
+      };
+      const [a, b] = await Promise.all([
+        buildPaint(drawn.a, drawn.listA, this.paintA),
+        drawn.b && drawn.listB
+          ? buildPaint(drawn.b, drawn.listB, this.paintB)
+          : null,
+      ]);
+      if (generation !== this.paintGeneration || drawn !== this.drawn) return;
+      this.paint = { a, b };
+      this.redraw();
+    } catch (err) {
+      console.error('paint failed:', err);
+      this.el.status.textContent = this.text.t('statusPaintFailed', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
   }
 
   private selectView(view: ViewName): void {

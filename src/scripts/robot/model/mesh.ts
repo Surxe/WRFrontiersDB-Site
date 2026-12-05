@@ -11,7 +11,7 @@ import type { ModelMesh, ModuleModel } from '../../../types/model';
  * "Effect" components in the module BP, not the visible body: in-game they
  * show only as VFX, so they are excluded from the rendered model and the
  * mount-frame bounds. */
-export function isFxMesh(mesh: ModelMesh): boolean {
+export function isFxMesh(mesh: Pick<ModelMesh, 'asset'>): boolean {
   const asset = mesh.asset.toLowerCase();
   return asset.includes('effect') || asset.includes('fx');
 }

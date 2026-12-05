@@ -11,6 +11,8 @@ import type { Module, ModuleType } from '../../types/module';
 import type { ModuleSocketType } from '../../types/module_socket_type';
 import type { ModuleModel } from '../../types/model';
 import type { VirtualBot } from '../../types/virtual_bot';
+import type { Material, Skin } from '../../types/model_render';
+import type { PaintTables } from './paint/selection';
 
 const DATA_ROOT = '/WRFrontiersDB-Data/current';
 /** The public copy (src/pages/build_codes.json.ts) other apps use too. */
@@ -34,6 +36,15 @@ export async function loadRobotTables(): Promise<RobotTables> {
       objects<CharacterModule>('CharacterModule'),
     ]);
   return { modules, moduleTypes, socketTypes, bots, characterModules };
+}
+
+/** The customization Materials and Skins a build can be painted with. */
+export async function loadPaintTables(): Promise<PaintTables> {
+  const [materials, skins] = await Promise.all([
+    objects<Material>('Material'),
+    objects<Skin>('Skin'),
+  ]);
+  return { materials, skins };
 }
 
 /** The build-code codec over the data repo's registry (`index/build_codes.json`). */

@@ -17,12 +17,16 @@ export class MaterialCache<M extends THREE.Material> {
   }
 }
 
-/** Remove `group`'s children, freeing their GPU geometry, materials and
- * textures. */
+/** Set on a mesh whose geometry is cached and shared (`userData`):
+ * clearGroup leaves the geometry to its owner. */
+export const SHARED_GEOMETRY = 'sharedGeometry';
+
+/** Remove `group`'s children, freeing their GPU geometry (unless shared),
+ * materials and textures. */
 export function clearGroup(group: THREE.Group): void {
   group.traverse((node) => {
     if (!(node instanceof THREE.Mesh)) return;
-    node.geometry.dispose();
+    if (!node.userData[SHARED_GEOMETRY]) node.geometry.dispose();
     const materials: THREE.Material[] = [node.material].flat();
     for (const material of materials) {
       if (material instanceof THREE.MeshBasicMaterial) material.map?.dispose();

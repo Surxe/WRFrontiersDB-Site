@@ -6,7 +6,7 @@
 // #model-status. In the 2D views it also overlays part labels there
 // (render/label_overlay.ts, content from ui/view_labels.ts), hence the
 // :global(#model-canvas ...) styles. Controls (.viewer-overlay, which the 2D
-// labels keep clear of): the mesh / hitbox toggles and the re-center button
+// labels keep clear of): the mesh / hitbox / painted toggles and the re-center button
 // top-left, and along the bottom the camera mode (3D / flat 2D), the side
 // buttons (none pressed at a custom 3D angle) and, while comparing in 3D, the
 // compare layout (A and B overlapping or side by side; page.ts shows it,
@@ -61,6 +61,14 @@ const views: { view: ViewName; label: LocalizationKey }[] = [
       <label class="model-check">
         <input type="checkbox" id="model-hitbox" checked />
         <LocalizedText tag="span" localizationKey={strings.hitbox} />
+      </label>
+      <label
+        class="model-check"
+        title={getDefaultString(strings.paintedTitle)}
+        data-model-title="paintedTitle"
+      >
+        <input type="checkbox" id="model-paint" />
+        <LocalizedText tag="span" localizationKey={strings.painted} />
       </label>
     </div>
     <!-- Pans back to the robot's center, keeping the angle and zoom. -->

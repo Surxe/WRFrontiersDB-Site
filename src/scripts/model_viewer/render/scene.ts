@@ -1,9 +1,14 @@
 /**
- * three.js geometry for placed modules: untextured meshes and hitbox
- * primitives.
+ * three.js geometry for placed modules: untextured or painted meshes and
+ * hitbox primitives.
  */
 import * as THREE from 'three';
-import { MaterialCache } from '../../viewer3d/materials';
+import {
+  paintedMaterial,
+  type LoadedRender,
+  type PaintOptions,
+} from './painted';
+import { MaterialCache, SHARED_GEOMETRY } from '../../viewer3d/materials';
 import { isFxMesh } from '../../robot/model/mesh';
 import {
   hitboxPrimitives,
@@ -94,11 +99,38 @@ function addHitboxes(
   }
 }
 
+/** Add a module's painted meshes: the render model's sections, placed by
+ * `world`. FX meshes are skipped, as for the untextured mesh. */
+function addPainted(
+  group: THREE.Group,
+  render: LoadedRender,
+  world: THREE.Matrix4,
+  options: PaintOptions
+): void {
+  for (const part of render.parts) {
+    if (isFxMesh({ asset: part.asset })) continue;
+    const material = paintedMaterial(part, render, options);
+    if (!material) continue;
+    const mesh = new THREE.Mesh(part.geometry, material);
+    mesh.matrixAutoUpdate = false;
+    mesh.matrix.copy(world);
+    // The render cache owns the geometry; every placement of the module shares it.
+    mesh.userData[SHARED_GEOMETRY] = true;
+    group.add(mesh);
+  }
+}
+
 export interface ModelLayers {
   mesh: boolean;
   hitbox: boolean;
   /** Mesh opacity (hitboxes are always translucent). */
   meshOpacity: number;
+  /** Draw the mesh painted from this render model (else untextured). */
+  paint?: {
+    render: LoadedRender;
+    subMaterials: PaintOptions['subMaterials'];
+    environment: PaintOptions['environment'];
+  };
 }
 
 /** Add a placed module's mesh and/or hitboxes to `group`. */
@@ -109,6 +141,14 @@ export function addModel(
   colorOf: ZoneColorFn,
   layers: ModelLayers
 ): void {
-  if (layers.mesh) addMeshes(group, model, world, colorOf, layers.meshOpacity);
+  if (layers.mesh && layers.paint) {
+    addPainted(group, layers.paint.render, world, {
+      subMaterials: layers.paint.subMaterials,
+      environment: layers.paint.environment,
+      opacity: layers.meshOpacity,
+    });
+  } else if (layers.mesh) {
+    addMeshes(group, model, world, colorOf, layers.meshOpacity);
+  }
   if (layers.hitbox) addHitboxes(group, model, world, colorOf);
 }

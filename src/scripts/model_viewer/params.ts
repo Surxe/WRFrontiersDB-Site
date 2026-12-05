@@ -38,6 +38,15 @@
  *              Only written while comparing.
  *   mesh       0 | 1 — render the module meshes. Default 1; only 0 is written.
  *   hitbox     0 | 1 — render collision hitboxes. Default 1; only 0 is written.
+ *   paint      0 | 1 — draw the meshes painted as in game, else in the module
+ *              colors. Default 0, or 1 when `as` / `bs` is given; written
+ *              when it differs from that default.
+ *
+ * ## Paint (robot/paint/selection.ts)
+ *
+ *   as         build A's paint: a Skin or Material id for the whole build,
+ *              and/or `<slot key>:<Material id>` entries, comma-separated
+ *   bs         build B's paint, the same way; only while comparing
  *
  * Unknown params (e.g. `lang`) are preserved on write.
  */
@@ -58,10 +67,19 @@ import {
   type BuildCodec,
 } from '../robot/build/code';
 import type { BuildSelection } from '../robot/build/types';
+import {
+  formatPaint,
+  isEmptyPaint,
+  parsePaint,
+  type PaintSelection,
+} from '../robot/paint/selection';
 import type { CompareLayout } from './render/compare_layout';
 
 const BUILD_A = 'a';
 const BUILD_B = 'b';
+const PAINT = 'paint';
+const PAINT_A = 'as';
+const PAINT_B = 'bs';
 
 /** Why the URL's build codes were not used: they need newer data than the
  * site has, or are not build codes at all. */
@@ -77,6 +95,10 @@ export interface ModelPageState {
   compareLayout: CompareLayout;
   mesh: boolean;
   hitbox: boolean;
+  paint: boolean;
+  /** A's paint, and B's (read even when not comparing; used once B is). */
+  paintA: PaintSelection;
+  paintB: PaintSelection;
   /** Set when the codes could not be read; the page then shows the default
    * robot and says why. */
   codeProblem: CodeProblem | null;
@@ -91,6 +113,10 @@ export interface ModelUrlState {
   compareLayout: CompareLayout;
   mesh: boolean;
   hitbox: boolean;
+  paint: boolean;
+  paintA: PaintSelection;
+  /** B's paint; written only while comparing. */
+  paintB: PaintSelection;
 }
 
 const FLAGS = ['mesh', 'hitbox'] as const;
@@ -153,11 +179,18 @@ export function readModelQuery(
   isSlotKey: SlotKeyMatcher,
   codec: BuildCodec
 ): ModelPageState {
+  const paintA = parsePaint(params.get(PAINT_A));
+  const paintB = parsePaint(params.get(PAINT_B));
   return {
     ...readBuilds(params, isSlotKey, codec),
     compareLayout: params.get('layout') === 'side' ? 'side' : 'overlap',
     mesh: readFlag(params, 'mesh') ?? true,
     hitbox: readFlag(params, 'hitbox') ?? true,
+    paint:
+      readFlag(params, PAINT) ??
+      !(isEmptyPaint(paintA) && isEmptyPaint(paintB)),
+    paintA,
+    paintB,
   };
 }
 
@@ -206,6 +239,18 @@ export function writeModelQuery(
     if (state[flag]) params.delete(flag);
     else params.set(flag, '0');
   }
+  const paintA = formatPaint(state.paintA);
+  const paintB = state.compare ? formatPaint(state.paintB) : '';
+  for (const [key, value] of [
+    [PAINT_A, paintA],
+    [PAINT_B, paintB],
+  ]) {
+    if (value) params.set(key, value);
+    else params.delete(key);
+  }
+  // Painting is on by default when a paint is given.
+  if (state.paint === Boolean(paintA || paintB)) params.delete(PAINT);
+  else params.set(PAINT, state.paint ? '1' : '0');
 }
 
 /** The page state the current URL encodes. */

@@ -29,7 +29,15 @@ const isSlotKey = slotKeyMatcher(
   new Set(['Root', 'Shoulder_L', 'Shoulder_R', 'Shoulder_Weapon_0', 'Ability'])
 );
 
-const view = { compareLayout: 'overlap', mesh: true, hitbox: true } as const;
+const noPaint = { base: null, slots: {} };
+const view = {
+  compareLayout: 'overlap',
+  mesh: true,
+  hitbox: true,
+  paint: false,
+  paintA: noPaint,
+  paintB: noPaint,
+} as const;
 const read = (query: string) =>
   readModelQuery(new URLSearchParams(query), isSlotKey, codec);
 const write = (query: string, state: ModelUrlState, c = codec) => {
@@ -134,6 +142,52 @@ describe('writeModelQuery', () => {
     const state = read(query);
     expect(state.selection).toEqual(v1.build);
     expect(state.compareBuild).toEqual(v2.build);
+  });
+});
+
+describe('paint params', () => {
+  it('reads as / bs, which turn painting on', () => {
+    const state = read('as=DA_Skin_X,torso:DA_Mat_Y&bs=DA_Mat_Z');
+    expect(state.paint).toBe(true);
+    expect(state.paintA).toEqual({
+      base: 'DA_Skin_X.0',
+      slots: { torso: 'DA_Mat_Y.0' },
+    });
+    expect(state.paintB).toEqual({ base: 'DA_Mat_Z.0', slots: {} });
+  });
+
+  it('is off by default, and paint=0 wins over as', () => {
+    expect(read('').paint).toBe(false);
+    expect(read('as=DA_X&paint=0').paint).toBe(false);
+    expect(read('paint=1').paint).toBe(true);
+  });
+
+  it('writes as, bs only while comparing, and paint only off its default', () => {
+    const paintA = { base: 'DA_Skin_X.0', slots: { torso: 'DA_Mat_Y.0' } };
+    const paintB = { base: 'DA_Mat_Z.0', slots: {} };
+    const alone = write('bs=old', {
+      ...view,
+      selection: v1.build,
+      compare: null,
+      paint: true,
+      paintA,
+      paintB,
+    });
+    expect(alone).toBe(`a=${v1.code}&as=DA_Skin_X%2Ctorso%3ADA_Mat_Y`);
+    const comparing = write('', {
+      ...view,
+      selection: v1.build,
+      compare: { selection: v2.build, overrides: {} },
+      paint: false,
+      paintA,
+      paintB,
+    });
+    const params = new URLSearchParams(comparing);
+    expect(params.get('bs')).toBe('DA_Mat_Z');
+    expect(params.get('paint')).toBe('0');
+    expect(
+      write('', { ...view, selection: v1.build, compare: null, paint: true })
+    ).toBe(`a=${v1.code}&paint=1`);
   });
 });
 

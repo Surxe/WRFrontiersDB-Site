@@ -1,8 +1,9 @@
 # Linking to the /models viewer
 
 The 3D robot viewer at <https://wrf-db.info/models> reads its whole state from
-the URL's query string. A link can open a specific build, compare two builds, or
-turn the mesh or hitbox layers on and off. Every change the visitor makes is
+the URL's query string. A link can open a specific build, compare two builds, paint
+either build with a skin or materials, or turn the mesh or hitbox layers on and
+off. Every change the visitor makes is
 written back to the URL (with no reload), so the address bar always holds a
 link to the current view.
 
@@ -101,6 +102,40 @@ identical to A.
 
 `b.<slot key>` (readable) and `b` (a build code) are different params.
 
+## Paint params
+
+The viewer can draw the parts painted as in game (the **Painted** toggle). Each
+build can wear a skin, a material, or a material per part, as the game allows.
+The painted look is an approximation: each part's 8 paint regions with their
+color, metalness and roughness, plus its ambient occlusion, dirt and scratches.
+Decals, camo, surface patterns and damage are not drawn.
+
+| Param   | Values               | Default                                  | Meaning                               |
+| ------- | -------------------- | ---------------------------------------- | ------------------------------------- |
+| `as`    | a paint list (below) | (none: each part's own paint)            | Build A's paint                       |
+| `bs`    | a paint list         | (none)                                   | Build B's paint, only while comparing |
+| `paint` | `0`, `1`             | `1` when `as` or `bs` is given, else `0` | Draw the meshes painted               |
+
+A paint list is comma-separated. Each entry is either:
+
+- an id alone: a **Skin** (`Objects/Skin.json`, a material for each part of the
+  robot) or a **Material** (`Objects/Material.json`, the same material on every
+  part), or
+- `<slot key>:<Material id>`: that material on one slot, over the skin or
+  material. Slot keys are the readable build params' keys (`torso`,
+  `Shoulder_L`, `Shoulder_L.Shoulder_Weapon_0`, ...).
+
+Ids are object ids; the `.0` index may be left out, and the viewer writes them
+without it. A part with no material keeps its own paint, as in game. Ids the
+data does not know are dropped, and the status line names them. The viewer
+writes `paint` only when it differs from its default.
+
+The per-slot form is what a player's game log records (a material per part),
+so a build read from a log can be linked with its paint.
+
+Overlapping A and B while comparing, a part both builds share is drawn once,
+in A's paint; side by side, each build shows its own.
+
 ## View and language params
 
 These work with both build codes and readable params.
@@ -140,6 +175,18 @@ The Ares chassis with hitboxes only (no meshes) and the UI in German:
 
 ```text
 https://wrf-db.info/models?chassis=DA_Module_ChassisAres.2&mesh=0&lang=de
+```
+
+Siren in the Uranium Aero skin:
+
+```text
+https://wrf-db.info/models?chassis=DA_Module_ChassisSiren.2&torso=DA_Module_TorsoSiren.1&as=DA_SkinUnCom_S0_14_BlackGreen_01
+```
+
+The same robot in Crimson Verdigris, with a Halloween torso:
+
+```text
+https://wrf-db.info/models?chassis=DA_Module_ChassisSiren.2&torso=DA_Module_TorsoSiren.1&as=DA_RobotMat_Rare_Season5_CrimsonVerdigris,torso:DA_RobotMat_Rare_S3_Halloween_06
 ```
 
 Testing a torso swap: A is the stock Ares, and B is the same robot with only
@@ -192,6 +239,9 @@ The URL format is defined in `src/scripts/model_viewer/params.ts`, with the
 readable build and compare parsing in `src/scripts/robot/build/params.ts` and
 `src/scripts/robot/build/compare.ts`. Build codes come from the data repo's
 codec (`tools/js/build_code.js`), wrapped in `src/scripts/robot/build/code.ts`.
+The paint lists are parsed and resolved in `src/scripts/robot/paint/selection.ts`;
+the painted drawing is `src/scripts/model_viewer/render/painted.ts`, over the
+parser's `Models/Render/` and `Models/Textures/` (its `parsers/model_render.py`).
 Links rendered into other pages go through `src/utils/build_codes.ts`, which
 also reads the two public files (`src/pages/build-code.js.ts`,
 `src/pages/build_codes.json.ts`).
