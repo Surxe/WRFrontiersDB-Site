@@ -63,6 +63,27 @@ export const loadExactTake = (name: string): ExactTake =>
 /** The overlay lights about 2 frames before the game reacts
  * (findings/wave-dash-2026-12-02.md). */
 export const KEY_LAG = 2;
+/**
+ * The HUD's speed readout is a sample-and-hold: it refreshes every 6 game
+ * frames (0.1 s) and shows the speed of the refresh frame itself (within a
+ * frame, against the simulator with KEY_LAG), so between refreshes it is 0 to
+ * 5 frames stale (2.5 on average). Read on every frame of WAVENT-2 to -4's
+ * openings (findings/techs-linux-2026-12-04.md section 6). Compare a reading
+ * at frame f with the simulated speeds over f-5..f, never with f alone or a
+ * fixed lag.
+ */
+export const READOUT_REFRESH_FRAMES = 6;
+
+/** How far a readout `v` at frame `f` is outside the simulated speeds the
+ * readout could be showing (frames f-5..f, one more for the refresh's own
+ * jitter): 0 inside, else the signed distance (km/h). */
+export function readoutError(kmh: number[], f: number, v: number): number {
+  const w = kmh.slice(Math.max(0, f - READOUT_REFRESH_FRAMES), f + 1);
+  const lo = Math.min(...w);
+  const hi = Math.max(...w);
+  return v < lo ? v - lo : v > hi ? v - hi : 0;
+}
+
 /** Frames the focus trails the view (findings/update-order-2026-12-03.md). */
 export const FOCUS_DELAY = 2;
 /** The player start labelled "Firing Range" (map export, actors.jsonl). */
