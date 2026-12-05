@@ -17,8 +17,8 @@
  * - wave, no target (dashes 591 to 1028 unfocused):
  *   file:///mnt/os-shared/dev/wrf-movement-sim/recordings/firing-range/2026-12-04/WAVENT-Tyr-max-3.mp4 (also -4, -2); no test;
  * - dash while turning (dash 500, view 497 to 503):
- *   file:///mnt/os-shared/dev/wrf-movement-sim/recordings/firing-range/2026-12-04/SPIN-Tyr-max-7.mp4 (also -8); no test (the aim frame is
- *   open, findings/techs-windows-2026-12-04.md);
+ *   file:///mnt/os-shared/dev/wrf-movement-sim/recordings/firing-range/2026-12-04/SPIN-Tyr-max-7.mp4 (also -8); no test (its heading read is
+ *   noisy; the aim frame is settled by the code, techs-linux-2026-12-04.md);
  * - dash cooldown (HUD blanks 141/213/288/361 and 177/249/325/405):
  *   file:///mnt/os-shared/dev/wrf-movement-sim/recordings/firing-range/2026-12-04/CD-gearhead-Tyr-max-1.mp4,
  *   file:///mnt/os-shared/dev/wrf-movement-sim/recordings/firing-range/2026-12-04/CD-none-Tyr-max-1.mp4; the sim uses that 1.2 s;
