@@ -55,6 +55,12 @@ export class RobotCharacter {
   readonly dash: DashAbility;
   /** The visible mesh's pose (null: no model to pose). */
   readonly meshPose: MeshPose | null;
+  /** Runs at the start of `characterMovementUpdated`, before the abilities
+   * tick: where the game updates the camera arm and traces the aim
+   * (`0x145586940`: the arm, then `0x14569fb20`, then `0x14557a060`;
+   * findings/techs-linux-2026-12-04.md section 5). The session sets
+   * `dash.aim` here. */
+  onBeforeAbilities: ((deltaSeconds: number) => void) | null = null;
 
   constructor(
     readonly movement: TunedCharacterMovement,
@@ -101,6 +107,7 @@ export class RobotCharacter {
 
   /** `ASCharacter::CharacterMovementUpdated` (`0x14557a060`). */
   characterMovementUpdated(deltaSeconds: number): void {
+    this.onBeforeAbilities?.(deltaSeconds);
     this.fuel.regenerate(deltaSeconds);
     this.dash.tick(deltaSeconds);
     this.jetpack.tick(deltaSeconds);

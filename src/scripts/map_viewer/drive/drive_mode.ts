@@ -53,7 +53,12 @@ import { CapsuleMesh } from './capsule_mesh';
 import { AimMarker, placeRigCamera } from './rig_camera';
 import { resolveTorso } from '../../movement/data/torso_camera';
 import { KeyboardMouseInput } from './keyboard_mouse';
-import { DEFAULT_CHASSIS, optionValues, type DriveOptions } from './options';
+import {
+  DEFAULT_CHASSIS,
+  DEGREES_PER_COUNT_PER_PERCENT,
+  optionValues,
+  type DriveOptions,
+} from './options';
 import { DriveHud } from './hud';
 import { DriveOverlay } from './overlay';
 import { RobotModel } from './robot_model';
@@ -218,25 +223,31 @@ export class DriveMode {
     ctx.scene.add(this.capsuleMesh.group);
     ctx.scene.add(this.aimMarker.group);
     this.viewerFov = ctx.camera.fov;
-    this.input = new KeyboardMouseInput(ctx.canvas, {
-      onTier: (index) => this.session?.setTierOverride(index),
-      onRespawn: () => this.respawn(this.spawnIndex),
-      onNextSpawn: () =>
-        this.respawn((this.spawnIndex + 1) % Math.max(1, start.spawns.length)),
-      onLockChange: () => this.wake(),
-      onToggleDetails: () => {
-        this.overlay.toggleDetails();
-        this.wake();
+    this.input = new KeyboardMouseInput(
+      ctx.canvas,
+      {
+        onTier: (index) => this.session?.setTierOverride(index),
+        onRespawn: () => this.respawn(this.spawnIndex),
+        onNextSpawn: () =>
+          this.respawn(
+            (this.spawnIndex + 1) % Math.max(1, start.spawns.length)
+          ),
+        onLockChange: () => this.wake(),
+        onToggleDetails: () => {
+          this.overlay.toggleDetails();
+          this.wake();
+        },
+        onToggleCameraRig: () => {
+          const s = this.session;
+          if (!s) return;
+          s.setCameraRig(s.cameraRigKind === 'side' ? 'central' : 'side');
+          this.wake();
+        },
+        onToggleHitboxes: () =>
+          this.robotModel?.setHitboxes(!this.robotModel.hitboxesShown),
       },
-      onToggleCameraRig: () => {
-        const s = this.session;
-        if (!s) return;
-        s.setCameraRig(s.cameraRigKind === 'side' ? 'central' : 'side');
-        this.wake();
-      },
-      onToggleHitboxes: () =>
-        this.robotModel?.setHitboxes(!this.robotModel.hitboxesShown),
-    });
+      DEGREES_PER_COUNT_PER_PERCENT * start.options.sensitivity
+    );
     window.__wrfDrive = {
       report: () => this.report(),
       resetStats: () => this.stats.reset(),

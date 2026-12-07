@@ -19,6 +19,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   ASSUMED,
+  cameraDrift,
+  dashHeadings,
   dashPeaks,
   loadExactTake,
   readoutError,
@@ -103,6 +105,42 @@ describe.each(TAKES)('%s, exact inputs', (name) => {
       expect(
         rms(take, run, 0, take.dashes[take.dashes.length - 1])
       ).toBeLessThan(3);
+    }
+  );
+});
+
+// Where the dashes go, not only how fast: the camera's track on the floor's
+// 10 m grid in each video (cameraGrid) against the sim's camera. With
+// nothing focused the game aims each dash at the crosshair's floor hit seen
+// from the capsule, 7 to 33 degrees right of the crosshair at these
+// pitches; the recorded paths follow that, not the crosshair
+// (findings/dash-camera-2026-12-07.md). Speed peaks barely depend on it.
+describe.each(TAKES)('%s, where the dashes go', (name) => {
+  it('drifts sideways as recorded (camera rms < 10 m over the chain)', () => {
+    const { take, run } = get(name);
+    const d = cameraDrift(take, run);
+    expect(d.lateral.length).toBeGreaterThan(300);
+    expect(d.rms).toBeLessThan(10);
+  });
+
+  it('heads as recorded after each tracked dash (within 3 degrees)', () => {
+    const { take, run } = get(name);
+    const h = dashHeadings(take, run);
+    expect(h.length).toBeGreaterThan(1);
+    for (const { game, sim } of h) expect(Math.abs(sim - game)).toBeLessThan(3);
+  });
+});
+
+describe('exact replays: a dash along the crosshair is not the game', () => {
+  // WAVENT-2's dashes are shallower and its first two focused: it does not
+  // tell the two apart (rms 5.4 m).
+  it.each(['WAVENT-Tyr-max-3', 'WAVENT-Tyr-max-4'])(
+    '%s: the camera ends up over 25 m rms off the recorded path',
+    (name) => {
+      const take = get(name).take;
+      expect(
+        cameraDrift(take, replay(take, { aimAlongView: true })).rms
+      ).toBeGreaterThan(25);
     }
   );
 });

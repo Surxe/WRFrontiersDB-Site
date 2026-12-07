@@ -302,13 +302,13 @@ describe('wave dash (Tyr)', () => {
     }))
   )('$name: peaks, jumps and landings ($where)', ({ c }) => check(...c));
   // End to end from its measured start: no launch at the lip, the chain as
-  // recorded. Dash 4's peak is 6.2 km/h over (flat 4.4): the spawn's floor
-  // is 15 cm below the lane, so the landings before it come a frame early.
+  // recorded. Dash 4's peak was 6.2 km/h over (6 allowed) while the aim was
+  // traced before the frame's move; traced after it, as the game does
+  // (findings/dash-camera-2026-12-07.md), the peaks are within 6.
   it('wave3: jumps and landings end to end', () =>
     check('wave3', wave3, 6, 6, [231, 392, 528], 'map', 'chain'));
-  it.fails('wave3: peaks end to end: dash 4 is 6.2 km/h over (6 allowed)', () =>
-    check('wave3', wave3, 6, 6, [231, 392, 528], 'map', 'peaks')
-  );
+  it('wave3: peaks end to end', () =>
+    check('wave3', wave3, 6, 6, [231, 392, 528], 'map', 'peaks'));
 
   // 100 m at about frame 390, 400 m at about 645 (+-15 frames each).
   const markers = (ground: Ground) => {

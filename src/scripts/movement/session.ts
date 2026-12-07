@@ -261,9 +261,74 @@ export class MovementSession {
     // The input handler runs before the movement tick: the mode it sees is
     // the one the last update left (falling: the view's pitch counts).
     const direction = inputVector(input, this.movement.isFalling());
-    // The aim point: the character's Tick traces from the camera before
-    // Super::Tick, once per frame; it is taken from the location the last
-    // update left (its order against the movement tick is unread).
+    const view = { pitch: input.viewPitch, yaw: input.viewYaw };
+    // As the game, at the end of each movement update
+    // (ASCharacter::CharacterMovementUpdated, 0x145586940): the camera arm
+    // takes this frame's view and is updated, the aim is traced from it,
+    // and only then do the abilities tick, so a dash starting now aims from
+    // where the robot and the camera are after this frame's move
+    // (findings/techs-linux-2026-12-04.md section 5). Drive mode then draws
+    // the same camera the aim was traced from.
+    let traced = false;
+    this.robot.onBeforeAbilities = (dt) => {
+      this.spring.update(
+        dt,
+        this.movement.location,
+        view,
+        this.rig().targetOffset
+      );
+      this.traceAim(input);
+      traced = true;
+    };
+    const abilities = {
+      jump: input.jump,
+      dash: input.dash,
+      aim: this.robot.dash.aim,
+    };
+    // UCharacterMovementComponent::TickComponent checks CheckStillInWorld
+    // before moving: below KillZ the pawn falls out of the world. The game
+    // then destroys the robot; respawning stands in for what follows.
+    const fellOutOfWorld = this.movement.location.z < this.options.killZ;
+    if (fellOutOfWorld) this.respawn();
+    let steps = 0;
+    let alpha = 1;
+    try {
+      if (this.loop) {
+        // (The experiment's own clamp, sim/fixed_step.ts, not the game's.)
+        ({ steps, alpha } = this.loop.advance(frameSeconds, (step) => {
+          this.previous = this.movement.location;
+          this.robot.update(step, direction, abilities);
+        }));
+      } else if (frameSeconds > 0) {
+        // As the game: the world clamps the frame (0.4 s), then movement
+        // splits it into float sub-steps.
+        this.previous = this.movement.location;
+        this.robot.update(
+          fixupDeltaSeconds(frameSeconds),
+          direction,
+          abilities
+        );
+        steps = 1;
+      }
+    } finally {
+      this.robot.onBeforeAbilities = null;
+    }
+    // No movement update this frame (a zero-length frame, or the fixed
+    // step's accumulator not full): the camera and the aim still follow
+    // the view.
+    if (!traced) this.traceAim(input);
+    return {
+      fellOutOfWorld,
+      steps,
+      alpha,
+      simMs: performance.now() - began,
+      queries: this.options.collision.takeStats(),
+    };
+  }
+
+  /** Place the camera on the arm as it is and trace the aim from it
+   * (`0x14569fb20`); the dash aims at the point from the capsule. */
+  private traceAim(input: InputState): void {
     const here = this.movement.location;
     const camera = this.camera(here, input);
     const aim = traceAim(
@@ -275,44 +340,7 @@ export class MovementSession {
     );
     this.lastCamera = camera;
     this.lastAim = aim;
-    const abilities = {
-      jump: input.jump,
-      dash: input.dash,
-      aim: sub(aim.point, here),
-    };
-    // UCharacterMovementComponent::TickComponent checks CheckStillInWorld
-    // before moving: below KillZ the pawn falls out of the world. The game
-    // then destroys the robot; respawning stands in for what follows.
-    const fellOutOfWorld = this.movement.location.z < this.options.killZ;
-    if (fellOutOfWorld) this.respawn();
-    let steps = 0;
-    let alpha = 1;
-    if (this.loop) {
-      // (The experiment's own clamp, sim/fixed_step.ts, not the game's.)
-      ({ steps, alpha } = this.loop.advance(frameSeconds, (step) => {
-        this.previous = this.movement.location;
-        this.robot.update(step, direction, abilities);
-      }));
-    } else if (frameSeconds > 0) {
-      // As the game: the world clamps the frame (0.4 s), then movement
-      // splits it into float sub-steps.
-      this.previous = this.movement.location;
-      this.robot.update(fixupDeltaSeconds(frameSeconds), direction, abilities);
-      steps = 1;
-    }
-    this.spring.update(
-      fixupDeltaSeconds(frameSeconds),
-      this.movement.location,
-      { pitch: input.viewPitch, yaw: input.viewYaw },
-      this.rig().targetOffset
-    );
-    return {
-      fellOutOfWorld,
-      steps,
-      alpha,
-      simMs: performance.now() - began,
-      queries: this.options.collision.takeStats(),
-    };
+    this.robot.dash.aim = sub(aim.point, here);
   }
 
   /** The capsule's center to draw (between the last two fixed steps). */
