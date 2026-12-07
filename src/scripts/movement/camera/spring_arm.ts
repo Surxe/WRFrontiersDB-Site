@@ -9,8 +9,11 @@
  *   camera  = the ProbeSize sphere swept from origin to desired: its
  *             location at the first blocking hit, else desired.
  *
- * The pitch curves add to the arm length and to the socket's Z, each tick,
- * at the target rotation's pitch (`0x14540b6e0`).
+ * `view` is the arm's desired rotation: with rotation lag the eased one
+ * (rotation_lag.ts), which turns both the arm and the socket offset. The
+ * pitch curves add to the arm length and to the socket's Z, each tick, at
+ * the target rotation's pitch (`0x14540b6e0` reads `GetTargetRotation`,
+ * the arm's own rotation: the control pitch, not the eased one).
  *
  * Plain functions, no three.js: drive mode draws what this returns, and
  * the aim trace (aim_trace.ts) starts from it.
@@ -24,10 +27,12 @@ import { rotatorRotateVector } from '../math/ue_rotation';
 /** CameraArm3P's ProbeSize in BP_Character (cm), the sphere the arm sweeps. */
 export const PROBE_SIZE = 100;
 
-/** The view the camera looks along: UE degrees, pitch positive up. */
+/** The view the camera looks along: UE degrees, pitch positive up. Roll
+ * (absent: 0) comes only from the rotation lag's slerp. */
 export interface ViewRotation {
   pitch: number;
   yaw: number;
+  roll?: number;
 }
 
 export interface CameraPlacement {
@@ -74,20 +79,25 @@ export function rigAtPitch(
  * The camera for an arm at `arm` (CameraSpring) looking along `view`. With a
  * collision world the ProbeSize sphere is swept from the origin to the
  * desired location (UE skips it for a zero arm); without one (tests of the
- * rig alone) the camera is the desired location.
+ * rig alone) the camera is the desired location. `curvePitch` is the pitch
+ * the curves read (the control pitch; default the view's).
  */
 export function placeCamera(
   arm: Vec3,
   view: ViewRotation,
   rig: CameraRig,
-  collision: CollisionWorld | null = null
+  collision: CollisionWorld | null = null,
+  curvePitch: number = view.pitch
 ): CameraPlacement {
   const forward = viewForward(view);
-  const { armLength, socketOffset } = rigAtPitch(rig, view.pitch);
+  const { armLength, socketOffset } = rigAtPitch(rig, curvePitch);
   const origin = add(arm, rig.targetOffset);
   const desired = add(
     sub(origin, scale(forward, armLength)),
-    rotatorRotateVector({ ...view, roll: 0 }, socketOffset)
+    rotatorRotateVector(
+      { pitch: view.pitch, yaw: view.yaw, roll: view.roll ?? 0 },
+      socketOffset
+    )
   );
   let location = desired;
   let probeHit = false;
