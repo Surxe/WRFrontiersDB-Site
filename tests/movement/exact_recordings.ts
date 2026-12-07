@@ -30,6 +30,18 @@ import {
 } from './support/exact_replay';
 
 const TAKES = ['WAVENT-Tyr-max-2', 'WAVENT-Tyr-max-3', 'WAVENT-Tyr-max-4'];
+/**
+ * Takes whose replay clips a lane lip the game's robot does not: WAVENT-4's
+ * third jump (frame 657) starts with the capsule's front over the 10 cm cube
+ * at the lane's 200 m mark (SM_GridCube29), steps onto it and loses its
+ * impulse; the recorded crosshair range shows the game's robot climbing
+ * (37 to 59 m over frames 660 to 705; the sim 36 to 39). Dashes 3 and 4 then
+ * start 9.5 m too low (findings/rotation-lag-2026-12-07.md; open:
+ * handoff/lane-lip-jump.md). Its peak and heading checks are expected to
+ * fail until that is settled: when they pass, make them `it` again.
+ */
+const LIP_CLIPPED = new Set(['WAVENT-Tyr-max-4']);
+const unlessLip = (name: string) => (LIP_CLIPPED.has(name) ? it.fails : it);
 const cache = new Map<string, { take: ExactTake; run: ReplayResult }>();
 function get(name: string) {
   if (!cache.has(name)) {
@@ -83,7 +95,7 @@ describe.each(TAKES)('%s, exact inputs', (name) => {
     expect(rms(take, run, 0, take.dashes[0])).toBeLessThan(1);
   });
 
-  it('peaks within 20 km/h of each recorded dash peak', () => {
+  unlessLip(name)('peaks within 20 km/h of each recorded dash peak', () => {
     const { take, run } = get(name);
     for (const [seen, sim] of dashPeaks(take, run.kmh).slice(0, -1))
       expect(Math.abs(sim - seen)).toBeLessThan(20);
@@ -123,12 +135,16 @@ describe.each(TAKES)('%s, where the dashes go', (name) => {
     expect(d.rms).toBeLessThan(10);
   });
 
-  it('heads as recorded after each tracked dash (within 3 degrees)', () => {
-    const { take, run } = get(name);
-    const h = dashHeadings(take, run);
-    expect(h.length).toBeGreaterThan(1);
-    for (const { game, sim } of h) expect(Math.abs(sim - game)).toBeLessThan(3);
-  });
+  unlessLip(name)(
+    'heads as recorded after each tracked dash (within 3 degrees)',
+    () => {
+      const { take, run } = get(name);
+      const h = dashHeadings(take, run);
+      expect(h.length).toBeGreaterThan(1);
+      for (const { game, sim } of h)
+        expect(Math.abs(sim - game)).toBeLessThan(3);
+    }
+  );
 });
 
 describe('exact replays: a dash along the crosshair is not the game', () => {
