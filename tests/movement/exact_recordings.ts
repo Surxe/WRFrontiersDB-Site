@@ -46,7 +46,11 @@ const TAKES = ['WAVENT-Tyr-max-2', 'WAVENT-Tyr-max-3', 'WAVENT-Tyr-max-4'];
  * 200 m lip when it jumps (0.25 m past the last position that still
  * launches), so it steps up and is not launched; dashes 3 and 4 then start
  * 9.5 m too low. Its path is 1.24 m further along than without rotation lag
- * from dash 1 on (about +2 km/h after the landing at 510). The lip is a
+ * from dash 1 on (about +2 km/h after the landing at 510). The aim's camera
+ * is not the cause: the trace reads the eased camera of this frame, as
+ * ported (stock CalcCamera -> Camera3P's stock GetCameraView,
+ * findings/aim-camera-rotation-2026-12-07.md); an aim on the control
+ * rotation would launch here but worsens WAVENT-2 and -3. The lip is a
  * yes/no event a quarter metre wide here, so the peak and heading checks are
  * expected to fail until the replay's path is that close: when they pass,
  * make them `it` again.
