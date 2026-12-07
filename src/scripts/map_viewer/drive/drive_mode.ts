@@ -45,7 +45,7 @@ import {
 import { parseCameraSpring } from '../../movement/data/camera_spring';
 import { parseMapPhysics } from '../../movement/data/map_physics';
 import { worldSetup } from '../../movement/world_setup';
-import { vec, size2D, sub, type Vec3 } from '../../movement/math/vec';
+import { vec, size, size2D, sub, type Vec3 } from '../../movement/math/vec';
 import type { InputState } from '../../movement/input/input_state';
 import type { ValueProvenance } from '../../movement/placeholders';
 import { BoundaryMesh } from './boundary_mesh';
@@ -590,7 +590,7 @@ export class DriveMode {
 
     const robot = session.robot;
     this.hud.update({
-      speed: size2D(m.velocity),
+      speed: size(m.velocity),
       fuel: robot.fuel.value,
       fuelMax: robot.fuel.maxValue,
       jumpCost: session.jetpack.jumpFuelCost,
