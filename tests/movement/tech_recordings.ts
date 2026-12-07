@@ -57,19 +57,20 @@ const LAG = 2;
 /** The lane's floor (SM_GridCube top). The spawn stands on SM_FR_Floor2,
  * 15 cm lower; between them, 8.25 m ahead, is a 1 m lip at 6774.9. */
 const FLOOR = 6765;
-/**
- * Why some takes diverge end to end (2026-12-05): 8.25 m from the spawn the
- * lane starts with a lip 25 cm above the spawn's floor. On wave take 3 the
- * capsule (600 cm radius) meets its edge just after the first jump,
- * and WRF's falling ComputeSlideVector (a plain projection, no slope-boost
- * guard; findings/step-4-falling-collisions.md) turns the speed into
- * +870 cm/s upward: the robot flies 4 to 6 m high. The recording shows no
- * such launch. The surf dash drifts 30 m left of the lane late in the take
- * and meets the map's geometry there. These are expected failures on the
- * map (`it.fails`: they flag the day they pass); their model checks run
- * on the flat floor.
+/*
+ * End to end on the map (findings/lane-step-2026-12-07.md). 8.25 m from the
+ * spawn the lane starts with a lip 25 cm above the spawn's floor, a visible
+ * blocking box. Met in the air just after a jump, it launches the robot:
+ * while the Jump Jet holds WalkingModeBlockers it cannot land on the edge,
+ * and WRF's falling ComputeSlideVector has no slope-boost guard (both read
+ * statically, so the game would launch too). Wave take 3 does not meet it:
+ * the robot stood 5.8 m behind the spawn at frame 0 (`start`), and clears
+ * the lip. The surf dash starts 19 m left of the spawn (`start`). The other
+ * takes do not start at the spawn either: wave 1 near the 200 m mark, wave 2
+ * mid-lane, surf on the lane (frame 0 of each video). They run from the
+ * spawn here and cross the lip 1.5 to 2.3 m up; the lane is flat after it,
+ * so their checks hold, but their starts are not measured.
  */
-const MAP_DIVERGES = 'the lane edge launches it (see above)';
 /** Frames the focus trails the view (findings/update-order-2026-12-03.md). */
 const FOCUS_DELAY = 2;
 /** EnemyFocusDropOffAreaRadius, 0.3 of 1920 px, at F = 720 px. */
@@ -85,6 +86,10 @@ interface Setup {
   cameraRig?: 'side' | 'central';
   /** A dash cooldown other than the sim's (the HUD's 1.2 s), s. */
   cooldown?: number;
+  /** Where the robot stands at frame 0, cm from the spawn (x, y): the
+   * player had moved since spawning. Measured from the video's frame 0
+   * (the lane lip's projection, findings/lane-step-2026-12-07.md). */
+  start?: [number, number];
 }
 
 /** The map's collision and its "Firing Range" spawn (drive mode's
@@ -101,14 +106,16 @@ function run(take: Take, setup: Setup, ground: Ground = 'map') {
   range ??= firingRangeStart();
   const flat = emptyColliderSet();
   flat.hulls.push(box([-3e5, -3e5, FLOOR - 1000], [3e5, 3e5, FLOOR]));
+  const [dx, dy] = setup.start ?? [0, 0];
   const s = driveSession({
     world: ground === 'map' ? range.world : new ExactCollisionWorld(flat),
     chassisId: setup.chassisId,
     torsoId: setup.torsoId,
-    spawn:
-      ground === 'map'
-        ? range.spawn
-        : vec(range.spawn.x, range.spawn.y, FLOOR + 715.5),
+    spawn: vec(
+      range.spawn.x + dx,
+      range.spawn.y + dy,
+      ground === 'map' ? range.spawn.z : FLOOR + 715.5
+    ),
     spawnYaw: range.yaw,
     mapId: 'FiringRange',
     cameraRig: setup.cameraRig ?? 'side',
@@ -224,6 +231,14 @@ const tyr: Setup = {
   torsoId: 'BP_Module_Pursuer_Torso.0',
 };
 
+/** Take 3 starts 5.8 m behind the spawn and 4.6 m left of it (frame 0's
+ * lip, +-0.3 m across the view's pitch and yaw, +-1.3 m in depth from the
+ * camera's height). From the spawn itself the robot reaches the lip 4
+ * frames after its jump, still skimming the floor, and is launched
+ * (findings/lane-step-2026-12-07.md); from here it clears the lip at about
+ * frame 262, as in the video (264 to 268). */
+const wave3: Setup = { ...tyr, start: [460, -580] };
+
 /** [recorded, simulated] peak of each dash (from 10 frames after it). */
 const peaks = (take: Take, kmh: number[]): [number, number][] =>
   take.dashes!.map((a, i) => {
@@ -247,7 +262,7 @@ describe('wave dash (Tyr)', () => {
   const cases: [keyof typeof TECHS, Setup, number, number, number[], Ground][] =
     [
       // Through dash 4 (dash 5 lands within one frame of view, not asserted).
-      ['wave3', tyr, 6, 6, [231, 392, 528], 'flat'],
+      ['wave3', wave3, 6, 6, [231, 392, 528], 'flat'],
       // Held out: through dash 4; opening scale 1.0 and 1.2 both fit.
       ['wave1', tyr, 14, 6, [744], 'map'],
       // Held out: all six dashes; the last needs the HUD's 1.2 s cooldown.
@@ -259,12 +274,15 @@ describe('wave dash (Tyr)', () => {
     tolerance: number,
     n: number,
     lands: number[],
-    ground: Ground
+    ground: Ground,
+    what: 'all' | 'peaks' | 'chain' = 'all'
   ) => {
     const take = TECHS[name];
     const r = run(take, setup, ground);
-    for (const [seen, sim] of peaks(take, r.kmh))
-      expect(Math.abs(sim - seen)).toBeLessThanOrEqual(tolerance);
+    if (what !== 'chain')
+      for (const [seen, sim] of peaks(take, r.kmh))
+        expect(Math.abs(sim - seen)).toBeLessThanOrEqual(tolerance);
+    if (what === 'peaks') return;
     expect(r.jumps.length).toBe(
       Math.min(
         n,
@@ -283,39 +301,46 @@ describe('wave dash (Tyr)', () => {
       c,
     }))
   )('$name: peaks, jumps and landings ($where)', ({ c }) => check(...c));
-  it.fails(`wave3: peaks, jumps and landings end to end: ${MAP_DIVERGES}`, () =>
-    check('wave3', tyr, 6, 6, [231, 392, 528], 'map')
+  // End to end from its measured start: no launch at the lip, the chain as
+  // recorded. Dash 4's peak is 6.2 km/h over (flat 4.4): the spawn's floor
+  // is 15 cm below the lane, so the landings before it come a frame early.
+  it('wave3: jumps and landings end to end', () =>
+    check('wave3', wave3, 6, 6, [231, 392, 528], 'map', 'chain'));
+  it.fails('wave3: peaks end to end: dash 4 is 6.2 km/h over (6 allowed)', () =>
+    check('wave3', wave3, 6, 6, [231, 392, 528], 'map', 'peaks')
   );
 
   // 100 m at about frame 390, 400 m at about 645 (+-15 frames each).
   const markers = (ground: Ground) => {
-    const r = run(TECHS.wave3, tyr, ground);
+    const r = run(TECHS.wave3, wave3, ground);
     expect(Math.abs(r.travel[645] - r.travel[390] - 300)).toBeLessThan(35);
   };
   it('take 3 covers the floor markers as recorded (flat)', () =>
     markers('flat'));
-  it.fails(`take 3 covers the floor markers end to end: ${MAP_DIVERGES}`, () =>
-    markers('map')
-  );
+  it('take 3 covers the floor markers as recorded (end to end)', () =>
+    markers('map'));
 
   it('take 3 starts as a new robot', () => {
-    expect(run(TECHS.wave3, tyr).gravityAtStart).toBe(Math.fround(1.2));
+    expect(run(TECHS.wave3, wave3).gravityAtStart).toBe(Math.fround(1.2));
   });
 });
 
 /** file:///mnt/os-shared/dev/wrf-movement-sim/recordings/firing-range/2026-11-29/TECH-surfdash-Tyr-max-1.mp4 */
 describe('surf dash (Tyr), through the fifth dash', () => {
+  /** 19 m left of the spawn and 11 m behind it at frame 0, facing the
+   * archetype targets (the "0m" text's projection, calibrated on take 3;
+   * +-2 m). From the spawn itself the robot clips the corner of the block
+   * right of the lane at the 300 m mark (Cube90) at frame 848, 11 m up,
+   * and loses 19 km/h (findings/lane-step-2026-12-07.md). */
+  const sdash: Setup = { ...tyr, start: [1900, -1090] };
   const check = (ground: Ground) => {
-    const r = run(TECHS.sdash, tyr, ground);
+    const r = run(TECHS.sdash, sdash, ground);
     for (const [seen, sim] of peaks(TECHS.sdash, r.kmh))
       expect(Math.abs(sim - seen)).toBeLessThanOrEqual(8);
     expect(r.jumps.length).toBe(5);
   };
   it('peaks and jumps as recorded (flat)', () => check('flat'));
-  it.fails(
-    'peaks and jumps as recorded end to end: it drifts off the lane into the map',
-    () => check('map')
-  );
+  it('peaks and jumps as recorded (end to end)', () => check('map'));
 });
 
 /** W2, not recorded: Ethan sees the legs turn to point along the wall

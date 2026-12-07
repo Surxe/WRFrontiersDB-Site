@@ -361,7 +361,9 @@ export class TunedCharacterMovement extends CharacterMovementComponent {
 
   /**
    * WRF ComputeSlideVector (`0x145588e10`, findings steps 1 and 4): falling,
-   * the plain projection onto the hit plane (no slope-boost guard); other
+   * the plain projection onto the hit's plane, `Hit.Normal` (`+0x40`; the
+   * `Normal` argument is ignored, so PhysFalling's second-wall slide uses
+   * the second hit, not `OldHitNormal`), with no slope-boost guard; other
    * modes, the stock direction at the move's full length |D| x t.
    */
   override computeSlideVector(
@@ -372,12 +374,13 @@ export class TunedCharacterMovement extends CharacterMovementComponent {
   ): Vec3 {
     if (this.isFalling()) {
       const d = delta;
-      const dn = d.x * normal.x + d.y * normal.y + d.z * normal.z;
+      const n = hit.normal;
+      const dn = d.x * n.x + d.y * n.y + d.z * n.z;
       return scale(
         {
-          x: d.x - normal.x * dn,
-          y: d.y - normal.y * dn,
-          z: d.z - normal.z * dn,
+          x: d.x - n.x * dn,
+          y: d.y - n.y * dn,
+          z: d.z - n.z * dn,
         },
         time
       );

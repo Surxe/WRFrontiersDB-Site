@@ -34,6 +34,7 @@ import {
 } from '../../src/scripts/movement/rules/rotator';
 import { parseJetpackAirControl } from '../../src/scripts/movement/data/jump_ability';
 import {
+  box,
   FLOOR,
   LOKI,
   lokiOn,
@@ -447,14 +448,13 @@ describe('falling (findings steps 4 and 5)', () => {
   it('slides along a hit plane by plain projection in the air', () => {
     // WRF ComputeSlideVector (step 4): (D - N (D . N)) x t, no slope-boost
     // guard; on the ground the stock direction at the full length |D| x t.
+    // In the air the plane is the hit's Normal (+0x40), not the argument.
     const c = lokiOn([FLOOR], vec(0, 0, 50000));
-    const up = c.computeSlideVector(
-      vec(100, 0, 0),
-      0.5,
-      vec(-Math.SQRT1_2, 0, Math.SQRT1_2),
-      new HitResult()
-    );
+    const ramp45 = new HitResult();
+    ramp45.normal = vec(-Math.SQRT1_2, 0, Math.SQRT1_2);
+    const up = c.computeSlideVector(vec(100, 0, 0), 0.5, vec(0, 1, 0), ramp45);
     expect(up.x).toBeCloseTo(25, 9);
+    expect(up.y).toBeCloseTo(0, 9);
     expect(up.z).toBeCloseTo(25, 9);
     const g = standing();
     const slide = g.computeSlideVector(
@@ -467,6 +467,40 @@ describe('falling (findings steps 4 and 5)', () => {
     expect(
       dot(slide, scale(vec(-Math.SQRT1_2, Math.SQRT1_2, 0), 1))
     ).toBeCloseTo(0, 9);
+  });
+});
+
+/**
+ * An in-air capsule skimming a low edge (the Firing Range's lane lip, 25 cm:
+ * findings/lane-step-2026-12-07.md). While the Jump Jet holds
+ * WalkingModeBlockers (`0x145595ba0`) it cannot land on the edge, and the
+ * plain projection turns the forward speed upward: the game's code, read
+ * statically, launches here too. Without the blocker it lands on the step.
+ */
+describe('an in-air capsule meets a low edge', () => {
+  const LIP = box([800, -100000, 0], [900, 100000, 25]);
+  const skim = (blocked: boolean) => {
+    const c = lokiOn([FLOOR, LIP], vec(0, 0, restingZ(0) + 1));
+    c.setMovementMode('falling');
+    if (blocked) c.walkingModeBlockers.add('jetpack');
+    c.velocity = vec(3000, 0, 0);
+    let vz = 0;
+    for (let i = 0; i < 20 && c.location.x < 1500; i++) {
+      c.performMovement(DT, ZERO);
+      vz = Math.max(vz, c.velocity.z);
+    }
+    return { c, vz };
+  };
+
+  it('is launched upward while WalkingModeBlockers holds', () => {
+    const { c, vz } = skim(true);
+    expect(c.isFalling()).toBe(true);
+    expect(vz).toBeGreaterThan(500);
+  });
+
+  it('lands and steps up without the blocker', () => {
+    const { vz } = skim(false);
+    expect(vz).toBeLessThan(100);
   });
 });
 
