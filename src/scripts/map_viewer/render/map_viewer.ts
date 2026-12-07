@@ -34,6 +34,7 @@ import {
 import { Stage, ueDirection } from '../../viewer3d/stage';
 import { PinLayer, type PinLabelText, type PinMarker } from '../pins';
 import { HeightTint } from './height_tint';
+import { WorldGrid } from './world_grid';
 import { CenterPick, LaserLayer } from './lasers';
 import type { Vec3 } from '../../../types/map';
 import type { DriveMode, DriveStart } from '../drive/drive_mode';
@@ -121,6 +122,8 @@ export class MapViewer extends Stage {
   /** The playable space (scene space), which the 2D view frames. */
   private playable: THREE.Box3 | null = null;
   private readonly heightTint = new HeightTint();
+  /** Drive mode's floor grid (world_grid.ts). */
+  private readonly worldGrid = new WorldGrid();
   private readonly loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   /** glTF content, scaled from meters to centimeters. */
   private readonly world = new THREE.Group();
@@ -156,6 +159,8 @@ export class MapViewer extends Stage {
       mode: this.material(MATERIALS.mode),
     };
     this.heightTint.apply(this.materials.base);
+    this.worldGrid.apply(this.materials.base);
+    this.worldGrid.apply(this.materials.mode);
     this.world.scale.setScalar(METERS);
     this.world.add(this.layers.base, this.layers.foliage, this.layers.mode);
     this.pins = new PinLayer(container);
@@ -299,6 +304,10 @@ export class MapViewer extends Stage {
         canvas: this.canvas,
         container: this.container,
         requestFrame: () => this.requestRender(),
+        setGrid: (on) => {
+          this.worldGrid.enabled = on;
+          this.requestRender();
+        },
       },
       start
     );
@@ -313,6 +322,7 @@ export class MapViewer extends Stage {
     if (!this.drive) return;
     this.drive.dispose();
     this.drive = null;
+    this.worldGrid.enabled = false;
     this.controls.enabled = true;
     this.requestRender();
   }

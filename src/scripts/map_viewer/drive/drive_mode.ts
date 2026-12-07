@@ -82,6 +82,8 @@ export interface DriveContext {
   container: HTMLElement;
   /** Ask the viewer for a frame (drive mode stops asking when idle). */
   requestFrame(): void;
+  /** Draw the world-space floor grid on the map (render/world_grid.ts). */
+  setGrid(on: boolean): void;
 }
 
 type Point = readonly [number, number, number];
@@ -237,6 +239,8 @@ export class DriveMode {
   private lighting: string | null = null;
   private dataVersion: string | null = null;
   private torsoId: string | null = null;
+  /** The floor grid is drawn (`grid=`, key G). */
+  private grid: boolean;
 
   private constructor(
     private readonly ctx: DriveContext,
@@ -249,6 +253,8 @@ export class DriveMode {
     ctx.scene.add(this.capsuleMesh.group);
     ctx.scene.add(this.aimMarker.group);
     this.viewerFov = ctx.camera.fov;
+    this.grid = start.options.grid;
+    ctx.setGrid(this.grid);
     this.input = new KeyboardMouseInput(
       ctx.canvas,
       {
@@ -276,6 +282,10 @@ export class DriveMode {
         onToggleHitboxes: () =>
           this.robotModel?.setHitboxes(!this.robotModel.hitboxesShown),
         onToggleRecording: () => this.record(this.recorder === null),
+        onToggleGrid: () => {
+          this.grid = !this.grid;
+          ctx.setGrid(this.grid);
+        },
       },
       DEGREES_PER_COUNT_PER_PERCENT * start.options.sensitivity
     );

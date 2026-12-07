@@ -36,6 +36,9 @@
  *             exact replays: it stands in for the gear and talents that
  *             refill fuel in game, e.g. Fuel Reserve in WAVENT-2 to -4; a
  *             Tyr chain otherwise runs dry after three dashes).
+ *   grid      0 hides the world-space floor grid (10 m lines, metre lines
+ *             near; default on: the map is untextured, and a plain floor
+ *             shows no motion). Key G toggles it live.
  *   record    1 starts the run recorder once loaded (key C starts and stops
  *             it; run_recorder.ts): each recording begins a new attempt at
  *             the spawn pin in use and is saved as a JSON download.
@@ -77,6 +80,8 @@ export interface DriveOptions {
   sensitivity: number;
   /** Keep the fuel full every frame (`fuel=full`). */
   fullFuel: boolean;
+  /** Draw the floor grid (`grid=0` hides it). */
+  grid: boolean;
   /** Start the run recorder once loaded. */
   record: boolean;
 }
@@ -178,6 +183,7 @@ export function readDriveOptions(params: URLSearchParams): DriveOptions {
     boundary: flag(params, 'boundary'),
     sensitivity: positiveNumber(params, 'sens') ?? DEFAULT_SENSITIVITY,
     fullFuel: fuelOption(params),
+    grid: raw(params, 'grid') === null ? true : flag(params, 'grid'),
     record: flag(params, 'record'),
   };
 }
