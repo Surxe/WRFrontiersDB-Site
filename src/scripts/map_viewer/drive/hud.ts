@@ -27,6 +27,8 @@ export interface HudState {
   noRegen: boolean;
   /** E.g. "spawn 3 of 14 (team 1)". */
   spawn: string;
+  /** The run recorder's line while it records (null: not recording). */
+  recording: string | null;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -49,6 +51,7 @@ export class DriveHud {
   private readonly dashMark: HTMLDivElement;
   private readonly fuelText: HTMLSpanElement;
   private readonly spawnText: HTMLDivElement;
+  private readonly recText: HTMLDivElement;
 
   constructor(container: HTMLElement) {
     this.node = document.createElement('div');
@@ -68,6 +71,8 @@ export class DriveHud {
     this.dashMark.title = 'fuel a dash needs';
     this.fuelText = el('span', 'drive-hud-fuel-text', fuel);
     this.spawnText = el('div', 'drive-hud-spawn', this.node);
+    this.recText = el('div', 'drive-hud-rec', this.node);
+    this.recText.hidden = true;
     container.append(this.node);
   }
 
@@ -83,6 +88,8 @@ export class DriveHud {
     this.dashMark.style.left = pct(state.dashFuel);
     this.fuelText.textContent = `${state.fuel.toFixed(1)} / ${state.fuelMax}`;
     this.spawnText.textContent = state.spawn;
+    this.recText.hidden = state.recording === null;
+    if (state.recording !== null) this.recText.textContent = state.recording;
   }
 
   dispose(): void {

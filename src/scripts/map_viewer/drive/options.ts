@@ -32,6 +32,13 @@
  *             turns 0.002368 degrees per mouse count per percent (measured,
  *             findings/techs-windows-2026-12-04.md section 2). Default 31
  *             (Ethan's setting in the 2026-12-04 recordings).
+ *   fuel      full keeps the fuel full every frame (an experiment, as the
+ *             exact replays: it stands in for the gear and talents that
+ *             refill fuel in game, e.g. Fuel Reserve in WAVENT-2 to -4; a
+ *             Tyr chain otherwise runs dry after three dashes).
+ *   record    1 starts the run recorder once loaded (key C starts and stops
+ *             it; run_recorder.ts): each recording begins a new attempt at
+ *             the spawn pin in use and is saved as a JSON download.
  *
  * A malformed value throws (readDriveOptions); values the data decides
  * (chassis, level, lighting, spawn) are checked once the data is loaded.
@@ -68,6 +75,10 @@ export interface DriveOptions {
   boundary: boolean;
   /** The game's camera sensitivity setting, percent. */
   sensitivity: number;
+  /** Keep the fuel full every frame (`fuel=full`). */
+  fullFuel: boolean;
+  /** Start the run recorder once loaded. */
+  record: boolean;
 }
 
 /** Degrees of view turn per mouse count per percent of the game's camera
@@ -144,6 +155,13 @@ function capsuleOption(params: URLSearchParams): Capsule {
   return { radius, halfHeight };
 }
 
+function fuelOption(params: URLSearchParams): boolean {
+  const value = raw(params, 'fuel');
+  if (value === null) return false;
+  if (value === 'full') return true;
+  throw bad('fuel', value, 'expected full');
+}
+
 /** The options a /maps query asks for; throws on a malformed value. */
 export function readDriveOptions(params: URLSearchParams): DriveOptions {
   return {
@@ -159,6 +177,8 @@ export function readDriveOptions(params: URLSearchParams): DriveOptions {
     hitboxes: flag(params, 'hitboxes'),
     boundary: flag(params, 'boundary'),
     sensitivity: positiveNumber(params, 'sens') ?? DEFAULT_SENSITIVITY,
+    fullFuel: fuelOption(params),
+    record: flag(params, 'record'),
   };
 }
 
@@ -166,6 +186,16 @@ export function readDriveOptions(params: URLSearchParams): DriveOptions {
  * movement/world_setup.ts label). */
 export function optionValues(options: DriveOptions): ValueProvenance[] {
   return [
+    ...(options.fullFuel
+      ? [
+          {
+            name: 'Fuel kept full',
+            value: 'fuel=full',
+            source: 'placeholder' as const,
+            note: 'an experiment: the fuel is refilled every frame, standing in for gear and talents (Fuel Reserve, Fuel Thief), which are not modelled',
+          },
+        ]
+      : []),
     {
       name: 'Timestep',
       value:

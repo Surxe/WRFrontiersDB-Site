@@ -48,13 +48,19 @@ export interface LoadedMap {
   starts: MapStart[];
 }
 
-export function loadMap(map: MapEntry, mode?: string | null): LoadedMap {
+/** `lighting`: the lighting variant part to load (default the heaviest, as
+ * drive mode without `lighting=`). */
+export function loadMap(
+  map: MapEntry,
+  mode?: string | null,
+  lighting: string | null = null
+): LoadedMap {
   const bytes = fs.readFileSync(path.join(DATA, map.files.collision!));
   const file = parseCollisionFile(
     bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
   );
   const chosen = mode === undefined ? (map.modes[0]?.id ?? null) : mode;
-  const { set } = collidersFromFile(file, { mode: chosen, lighting: null });
+  const { set } = collidersFromFile(file, { mode: chosen, lighting });
   const world = new ExactCollisionWorld(set);
   const pins = JSON.parse(
     fs.readFileSync(path.join(DATA, map.files.pins), 'utf-8')
