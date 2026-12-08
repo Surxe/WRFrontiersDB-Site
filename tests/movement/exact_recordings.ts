@@ -31,14 +31,25 @@ import {
 
 const TAKES = ['WAVENT-Tyr-max-2', 'WAVENT-Tyr-max-3', 'WAVENT-Tyr-max-4'];
 /**
- * Takes whose replay clips a lane lip the game's robot does not: WAVENT-4's
- * third jump (frame 657) starts with the capsule's front over the 10 cm cube
- * at the lane's 200 m mark (SM_GridCube29), steps onto it and loses its
- * impulse; the recorded crosshair range shows the game's robot climbing
- * (37 to 59 m over frames 660 to 705; the sim 36 to 39). Dashes 3 and 4 then
- * start 9.5 m too low (findings/rotation-lag-2026-12-07.md; open:
- * handoff/lane-lip-jump.md). Its peak and heading checks are expected to
- * fail until that is settled: when they pass, make them `it` again.
+ * Takes whose replay misses a lane-lip launch the game's robot had
+ * (findings/lane-lip-2026-12-07.md). The lane has a 10 cm lip at every 100 m
+ * mark (SM_GridCube24 to 36, the white bar under each marker's text). A
+ * robot that jumps just before one meets its edge in the air, cannot land
+ * while the Jump Jet holds WalkingModeBlockers, and the plain falling slide
+ * launches it (about +10 m/s up), in the game's code as in the sim
+ * (findings/lane-step-2026-12-07.md). Tyr's jump has no start impulse
+ * (JetpackStartVerticalImpulse 0): it climbs on thrust alone.
+ *
+ * WAVENT-4's third jump (frame 657): the recorded crosshair range climbs
+ * 23 m by frame 705, as the launched sim does (24 to 28); a robot that is
+ * not launched climbs 6 to 8. The replay's capsule is already touching the
+ * 200 m lip when it jumps (0.25 m past the last position that still
+ * launches), so it steps up and is not launched; dashes 3 and 4 then start
+ * 9.5 m too low. Its path is 1.24 m further along than without rotation lag
+ * from dash 1 on (about +2 km/h after the landing at 510). The lip is a
+ * yes/no event a quarter metre wide here, so the peak and heading checks are
+ * expected to fail until the replay's path is that close: when they pass,
+ * make them `it` again.
  */
 const LIP_CLIPPED = new Set(['WAVENT-Tyr-max-4']);
 const unlessLip = (name: string) => (LIP_CLIPPED.has(name) ? it.fails : it);
