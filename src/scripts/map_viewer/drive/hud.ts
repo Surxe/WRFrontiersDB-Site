@@ -13,7 +13,9 @@
 export const KMH_PER_CMS = 0.036;
 
 export interface HudState {
-  /** Horizontal speed, cm/s. */
+  /** Speed, cm/s: the full 3D speed, as the game's readout shows it (a
+   * standing jump reads 0 to 53 km/h; findings/firing-range-2026-11-29.md),
+   * not the horizontal speed alone. */
   speed: number;
   fuel: number;
   fuelMax: number;
