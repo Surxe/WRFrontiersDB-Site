@@ -503,9 +503,10 @@ describe('fuel interplay with the Jump Jet (ability order: dash first)', () => {
 
   it('a jump after a dash pays its cost from what the dash left; neither regenerates while either runs', () => {
     const r = standing();
+    const full = r.fuel.maxValue;
     traceDash(r, FORWARD, 74);
     const left = r.fuel.value;
-    expect(left).toBeCloseTo(16 - 73 * (6 / 72), 3);
+    expect(left).toBeCloseTo(full - 73 * (6 / 72), 3);
     // Land first (the dash leaves the robot on the floor here), then jump.
     for (let i = 0; i < 20; i++) step(r);
     const beforeJump = r.fuel.value;

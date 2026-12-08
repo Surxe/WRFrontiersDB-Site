@@ -22,7 +22,10 @@ import {
   parseJetpack,
   parseJetpackAirControl,
 } from '../../../src/scripts/movement/data/jump_ability';
-import { RobotCharacter } from '../../../src/scripts/movement/rules/robot_character';
+import {
+  RobotCharacter,
+  type ChassisFuel,
+} from '../../../src/scripts/movement/rules/robot_character';
 import { parseDash } from '../../../src/scripts/movement/data/dash_ability';
 import { parseMapPhysics } from '../../../src/scripts/movement/data/map_physics';
 import { parseMovementType } from '../../../src/scripts/movement/data/movement_type';
@@ -243,12 +246,31 @@ export function settle(c: TunedCharacterMovement, seconds = 0.5): void {
     c.performMovement(1 / 60, vec(0, 0, 0));
 }
 
+/** A chassis's fuel maximum at `level` (null: its highest): its
+ * FuelCapacity (D29). */
+export function chassisFuel(
+  chassisId: string,
+  level: number | null = null
+): ChassisFuel {
+  return parseChassisLevel(readTable('Module'), chassisId, level);
+}
+
+export interface RobotOptions {
+  /** Replaces BP_Character's gravity scale (the G1 candidates). */
+  gravityScale?: number;
+  /** Replaces the chassis FuelCapacity (a synthetic capacity). */
+  fuelMax?: number;
+  /** The chassis level (null: its highest). Drives the fuel maximum only:
+   * the movement stays at the highest level's tuning. */
+  level?: number | null;
+}
+
 /** Loki as a robot (Jump Jet and fuel, findings step 5) on fixture
- * geometry; `gravityScale` replaces BP_Character's (the G1 candidates). */
+ * geometry. */
 export function lokiRobot(
   hulls: HullCollider[],
   location: Vec3,
-  options: { gravityScale?: number; fuelMax?: number } = {}
+  options: RobotOptions = {}
 ): RobotCharacter {
   return chassisRobot(LOKI, hulls, location, options);
 }
@@ -258,19 +280,20 @@ export function chassisRobot(
   chassis: string,
   hulls: HullCollider[],
   location: Vec3,
-  options: { gravityScale?: number; fuelMax?: number } = {}
+  options: RobotOptions = {}
 ): RobotCharacter {
   const c = chassisOn(chassis, hulls, location);
   if (options.gravityScale !== undefined)
     c.params.gravityScale = Math.fround(options.gravityScale);
-  const fuel = parseFuelResource(readTable('Character'));
+  const fuel = chassisFuel(chassis, options.level ?? null);
   const robot = new RobotCharacter(
     c,
+    parseFuelResource(readTable('Character')),
+    parseJetpack(readTable('Ability'), readTable('CharacterModule'), chassis),
+    parseDash(readTable('Ability'), readTable('CharacterModule'), chassis),
     options.fuelMax === undefined
       ? fuel
-      : { ...fuel, MaxValue: options.fuelMax },
-    parseJetpack(readTable('Ability'), readTable('CharacterModule'), chassis),
-    parseDash(readTable('Ability'), readTable('CharacterModule'), chassis)
+      : { ...fuel, fuelCapacity: options.fuelMax }
   );
   robot.respawn(location);
   return robot;
