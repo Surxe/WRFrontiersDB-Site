@@ -527,6 +527,10 @@ export class DriveMode {
     });
     this.session = session;
     this.input.lookAt(yaw);
+    // The new attempt starts with a zero-length frame, as a new session
+    // does: not the time since the last draw, which can be seconds when the
+    // robot never came to rest (a stalled first draw in software GL).
+    this.lastFrame = null;
     this.recorder = new RunRecorder(this.recordedSetup(session, index));
     this.wake();
     return null;

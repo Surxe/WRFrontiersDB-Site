@@ -7,7 +7,8 @@
  * drive mode by scripts/movement/record_take.ts (headless Chromium, software
  * GL at 400x240, about 60 fps, `fuel=full`): WAVENT-3's inputs from game
  * frame 340 to 800 (the opening jump and dashes 1 to 3) at the browser's
- * frame times. Its source take:
+ * frame times, after holding still through the spawn lock (2 s: a recording
+ * starts a new attempt at the spawn). Its source take:
  * file:///mnt/os-shared/dev/wrf-movement-sim/recordings/firing-range/2026-12-04/WAVENT-Tyr-max-3.mp4
  */
 import { describe, expect, it } from 'vitest';
@@ -142,28 +143,58 @@ describe.skipIf(!hasCollisionExport)('WAVENT chains in drive mode', () => {
     });
   }
 
-  it("the frame rate barely moves the chain's peaks (30 to 240 fps)", () => {
+  /**
+   * The take's inputs are 60 fps game frames, timed by a player against the
+   * 60 fps camera. The 3P camera's rotation lag (camera/rotation_lag.ts) is
+   * stock QInterpTo: alpha = clamp(50 * dt, 0, 1) a frame, substepped at
+   * 1/60 s above that. Up to 60 fps the ease per second is the same; above
+   * it the camera trails a flick further (at 120 fps it keeps 0.34 of the
+   * gap per 1/60 s, at 60 fps 0.17), and the dash aims along the eased
+   * camera (#171). So the take's steep dashes come out shallower and peak
+   * lower, and from 120 fps the fifth dash's jump is lost: it dashes on the
+   * ground. With the ease made frame-rate independent (alpha =
+   * 1 - (1/6)^(60 dt), an experiment, not the game's) all five dashes chain
+   * at 120 to 240 fps and peak within 10 km/h of 60 fps; before the lag the
+   * peaks were within 3.
+   */
+  const peaksAt = (hz: number) => {
     const take = loadExactTake('WAVENT-Tyr-max-3');
-    const peaks = (hz: number) => {
-      const n = Math.ceil((take.view.length / 60) * hz);
-      const frames =
-        hz === 60
-          ? takeRun(take)
-          : takeRun(
-              take,
-              Array.from({ length: n }, () => 1 / hz)
-            );
-      return dashMeasures(frames, runOnFiringRange(frames).states).map(
-        (d) => d.peakKmh
-      );
-    };
-    const base = peaks(60);
+    const n = Math.ceil((take.view.length / 60) * hz);
+    const frames =
+      hz === 60
+        ? takeRun(take)
+        : takeRun(
+            take,
+            Array.from({ length: n }, () => 1 / hz)
+          );
+    return dashMeasures(frames, runOnFiringRange(frames).states);
+  };
+
+  it('30 fps (the lag substepped as at 60) runs the chain 0 to 20 km/h under', () => {
+    const base = peaksAt(60);
+    const p = peaksAt(30);
+    expect(p.length).toBe(base.length);
+    p.forEach((d, i) => expect(d.peakKmh - base[i].peakKmh).toBeLessThan(3));
+  });
+
+  it('above 60 fps the camera lag trails further: shallower dashes, the fifth on the ground', () => {
+    const base = peaksAt(60);
     for (const hz of [120, 144, 240]) {
-      const p = peaks(hz);
+      const p = peaksAt(hz);
       expect(p.length).toBe(base.length);
-      p.forEach((v, i) => expect(Math.abs(v - base[i])).toBeLessThan(6));
+      // Dashes 1 to 4 chain, peaking up to 16 km/h under (2 over).
+      for (let i = 0; i < 4; i++) {
+        expect(p[i].jumpToDash).not.toBeNull();
+        expect(p[i].peakKmh - base[i].peakKmh).toBeLessThan(2);
+        expect(p[i].peakKmh - base[i].peakKmh).toBeGreaterThan(-18);
+      }
+      // The steep third and fourth dashes aim shallower.
+      for (const i of [2, 3])
+        expect(p[i].dashPitch).toBeGreaterThan(base[i].dashPitch + 0.5);
+      // The fifth: no jump before it, a dash along the ground.
+      expect(base[4].jumpToDash).not.toBeNull();
+      expect(p[4].jumpToDash).toBeNull();
+      expect(p[4].dashPitch).toBe(0);
     }
-    // 30 fps runs 0 to 20 km/h under.
-    peaks(30).forEach((v, i) => expect(v - base[i]).toBeLessThan(3));
   });
 });

@@ -13,7 +13,11 @@
  *     [--url http://localhost:4321/] [--query fuel=full]
  *
  * It waits 5 s after drive mode loads before playing, so the first draws
- * (shader compiles, a multi-second stall in software GL) are over.
+ * (shader compiles, a multi-second stall in software GL) are over. The
+ * recording starts a new attempt at the spawn, so it then holds the take's
+ * first view with no keys through BP_Character's spawn lock (SpawnDuration,
+ * movement/data/character.ts) before the take's clock starts: the take's
+ * robot had spawned long before `--from`.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -23,6 +27,7 @@ import {
   startDevServer,
   type DevServer,
 } from '../screenshots/harness';
+import { parseSpawnDuration } from '../../src/scripts/movement/data/character';
 import type { DriveHooks } from '../../src/scripts/map_viewer/drive/drive_mode';
 import type { InputState } from '../../src/scripts/movement/input/input_state';
 
@@ -76,6 +81,15 @@ async function main(): Promise<void> {
     });
   }
 
+  const lockSeconds = parseSpawnDuration(
+    JSON.parse(
+      fs.readFileSync(
+        path.join(ROOT, 'WRFrontiersDB-Data/current/Objects/Character.json'),
+        'utf-8'
+      )
+    ) as Record<string, unknown>
+  );
+
   let server: DevServer | null = null;
   const base = values.url ?? (server = await startDevServer(ROOT)).url;
   const browser = await launchBrowser();
@@ -106,23 +120,40 @@ async function main(): Promise<void> {
     );
     process.stdout.write('Drive mode loaded; playing the take\n');
     await page.waitForTimeout(5000);
-    await page.evaluate((inputs) => {
-      const drive = window.__wrfDrive!;
-      drive.script(inputs[0]);
-      drive.record(true, false);
-      let t0: number | null = null;
-      const step = (now: number): void => {
-        t0 ??= now;
-        const f = Math.floor(((now - t0) * 60) / 1000);
-        if (f >= inputs.length) {
-          window.__takeDone = true;
-          return;
-        }
-        drive.script(inputs[f]);
+    await page.evaluate(
+      ({ inputs, lockMs }) => {
+        const drive = window.__wrfDrive!;
+        const idle = {
+          ...inputs[0],
+          forward: 0,
+          right: 0,
+          jump: false,
+          dash: false,
+        };
+        drive.script(idle);
+        drive.record(true, false);
+        let t0: number | null = null;
+        const step = (now: number): void => {
+          // The spawn lock first (no keys), then the take from its frame 0.
+          t0 ??= now + lockMs;
+          if (now < t0) {
+            drive.script(idle);
+            requestAnimationFrame(step);
+            return;
+          }
+          const f = Math.floor(((now - t0) * 60) / 1000);
+          if (f >= inputs.length) {
+            window.__takeDone = true;
+            return;
+          }
+          drive.script(inputs[f]);
+          requestAnimationFrame(step);
+        };
         requestAnimationFrame(step);
-      };
-      requestAnimationFrame(step);
-    }, inputs);
+      },
+      // A frame's margin past the lock, so its last frame has ended.
+      { inputs, lockMs: lockSeconds * 1000 + 50 }
+    );
     await page.waitForFunction(() => window.__takeDone === true, null, {
       timeout: 10 * 60_000,
       polling: 200,

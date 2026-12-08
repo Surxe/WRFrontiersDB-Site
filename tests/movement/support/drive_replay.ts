@@ -16,6 +16,7 @@
  */
 import fs from 'fs';
 import path from 'path';
+import { parseSpawnDuration } from '../../../src/scripts/movement/data/character';
 import type { ExactCollisionWorld } from '../../../src/scripts/movement/collision/exact/world';
 import type { InputState } from '../../../src/scripts/movement/input/input_state';
 import type { MovementSession } from '../../../src/scripts/movement/session';
@@ -28,6 +29,7 @@ import {
 } from '../../../src/scripts/movement/sim/drive_recording';
 import { driveSession } from './drive_session';
 import { loadMap, MAPS } from './map_world';
+import { readTable } from './rules_fixture';
 
 /** The recordings checked in for the tests. */
 export const DRIVE_REFERENCE = path.join(__dirname, '..', 'reference', 'drive');
@@ -53,7 +55,9 @@ export function recordingWorld(rec: DriveRecording): ExactCollisionWorld {
   return world;
 }
 
-/** The session drive mode built when the recording started. */
+/** The session drive mode built when the recording started (with
+ * BP_Character's spawn lock, as drive mode passes it: a recording starts a
+ * new attempt at the spawn). */
 export function recordingSession(rec: DriveRecording): MovementSession {
   const s = rec.setup;
   return driveSession({
@@ -65,6 +69,7 @@ export function recordingSession(rec: DriveRecording): MovementSession {
     mapId: s.mapId,
     torsoId: s.torsoId ?? undefined,
     cameraRig: s.cameraRig,
+    spawnDuration: parseSpawnDuration(readTable('Character')),
     tierOverride: s.tierOverride,
     stepSeconds: s.hz === null ? null : 1 / s.hz,
     capsule: s.capsule,
