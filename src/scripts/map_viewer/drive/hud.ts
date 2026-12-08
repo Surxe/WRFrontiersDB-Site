@@ -1,0 +1,88 @@
+/**
+ * Drive mode's HUD: the speed, the fuel gauge and the spawn point, at the
+ * bottom of the canvas (the debug readout, overlay.ts, stays top left).
+ * English only, like the overlay. Styled from maps.astro
+ * (`#map-canvas .drive-hud`).
+ *
+ * Speed is shown in km/h and cm/s: which unit the game's HUD uses is
+ * unconfirmed (firing-range K2, 11-mvp-readiness.md section 3), and it is
+ * listed with the known gaps.
+ */
+
+/** cm/s to km/h. */
+export const KMH_PER_CMS = 0.036;
+
+export interface HudState {
+  /** Horizontal speed, cm/s. */
+  speed: number;
+  fuel: number;
+  fuelMax: number;
+  /** The fuel a jump costs and the fuel a dash needs to start (marks). */
+  jumpCost: number;
+  dashFuel: number;
+  /** Fuel is not regenerating (Jump Jet or dash active). */
+  noRegen: boolean;
+  /** E.g. "spawn 3 of 14 (team 1)". */
+  spawn: string;
+}
+
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className: string,
+  parent: HTMLElement
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  node.className = className;
+  parent.append(node);
+  return node;
+}
+
+export class DriveHud {
+  private readonly node: HTMLDivElement;
+  private readonly kmh: HTMLSpanElement;
+  private readonly cms: HTMLSpanElement;
+  private readonly fill: HTMLDivElement;
+  private readonly jumpMark: HTMLDivElement;
+  private readonly dashMark: HTMLDivElement;
+  private readonly fuelText: HTMLSpanElement;
+  private readonly spawnText: HTMLDivElement;
+
+  constructor(container: HTMLElement) {
+    this.node = document.createElement('div');
+    this.node.className = 'drive-hud';
+    this.node.hidden = true;
+    const speed = el('div', 'drive-hud-speed', this.node);
+    this.kmh = el('span', 'drive-hud-kmh', speed);
+    el('span', 'drive-hud-unit', speed).textContent = 'km/h';
+    this.cms = el('span', 'drive-hud-cms', speed);
+    const fuel = el('div', 'drive-hud-fuel', this.node);
+    el('span', 'drive-hud-unit', fuel).textContent = 'Fuel';
+    const bar = el('div', 'drive-hud-bar', fuel);
+    this.fill = el('div', 'drive-hud-fill', bar);
+    this.jumpMark = el('div', 'drive-hud-mark is-jump', bar);
+    this.jumpMark.title = 'jump cost';
+    this.dashMark = el('div', 'drive-hud-mark is-dash', bar);
+    this.dashMark.title = 'fuel a dash needs';
+    this.fuelText = el('span', 'drive-hud-fuel-text', fuel);
+    this.spawnText = el('div', 'drive-hud-spawn', this.node);
+    container.append(this.node);
+  }
+
+  update(state: HudState): void {
+    this.node.hidden = false;
+    this.kmh.textContent = (state.speed * KMH_PER_CMS).toFixed(0);
+    this.cms.textContent = `${Math.round(state.speed)} cm/s`;
+    const pct = (fuel: number): string =>
+      `${state.fuelMax > 0 ? Math.min(100, (fuel / state.fuelMax) * 100) : 0}%`;
+    this.fill.style.width = pct(state.fuel);
+    this.fill.classList.toggle('is-blocked', state.noRegen);
+    this.jumpMark.style.left = pct(state.jumpCost);
+    this.dashMark.style.left = pct(state.dashFuel);
+    this.fuelText.textContent = `${state.fuel.toFixed(1)} / ${state.fuelMax}`;
+    this.spawnText.textContent = state.spawn;
+  }
+
+  dispose(): void {
+    this.node.remove();
+  }
+}

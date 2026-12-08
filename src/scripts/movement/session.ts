@@ -57,6 +57,8 @@ export interface SessionOptions {
   stepSeconds: number | null;
   /** Where the capsule's center starts, UE cm. */
   spawn: Vec3;
+  /** The capsule's starting yaw, UE degrees (the spawn pin's); default 0. */
+  spawnYaw?: number;
   /** Engine parameters that differ from UE's defaults (world_setup.ts). */
   params: Partial<StockParams>;
   /** AWorldSettings::KillZ, cm (world_setup.ts). */
@@ -89,6 +91,8 @@ export class MovementSession {
   private tierOverride: number | null;
   private readonly loop: FixedStep | null;
   private previous: Vec3;
+  /** Where respawns go (the spawn pin chosen last). */
+  private spawn: { location: Vec3; yaw: number };
 
   constructor(private readonly options: SessionOptions) {
     const chassis = parseChassis(options.characterModules, options.chassisId);
@@ -128,7 +132,8 @@ export class MovementSession {
       this.chassisLevel.fuelCapacity,
       options.meshPose ?? null
     );
-    this.robot.respawn(options.spawn);
+    this.spawn = { location: options.spawn, yaw: options.spawnYaw ?? 0 };
+    this.robot.respawn(this.spawn.location, this.spawn.yaw);
     this.loop =
       options.stepSeconds === null ? null : new FixedStep(options.stepSeconds);
     this.previous = this.movement.location;
@@ -220,10 +225,19 @@ export class MovementSession {
     return lerp(this.previous, this.movement.location, alpha);
   }
 
+  /** A new robot at the current spawn point (T, and below KillZ). */
   respawn(): void {
-    this.robot.respawn(this.options.spawn);
-    this.previous = this.options.spawn;
+    const { location, yaw } = this.spawn;
+    this.robot.respawn(location, yaw);
+    this.previous = location;
     this.loop?.reset();
+  }
+
+  /** Make `location` (the capsule's centre) facing `yaw` the spawn point,
+   * and respawn there. */
+  respawnAt(location: Vec3, yaw: number): void {
+    this.spawn = { location, yaw };
+    this.respawn();
   }
 
   /** "per frame" or the fixed step's length. */

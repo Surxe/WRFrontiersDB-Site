@@ -298,6 +298,7 @@ export class MapViewer extends Stage {
         camera: this.camera,
         canvas: this.canvas,
         container: this.container,
+        requestFrame: () => this.requestRender(),
       },
       start
     );
@@ -400,15 +401,16 @@ export class MapViewer extends Stage {
     }
     const now = performance.now();
     if (this.drive) {
-      // Drive mode steps every frame and places the camera itself.
-      this.drive.frame(now);
+      // Drive mode steps and places the camera itself, and says whether it
+      // needs another frame (not while the robot rests uncaptured).
+      const again = this.drive.frame(now);
       this.renderer.render(this.scene, this.camera);
       const eye = this.camera.position;
       this.pins.layout(
         (anchor) => this.toScreen(anchor),
         (anchor, range) => anchor.distanceTo(eye) <= range
       );
-      this.requestRender();
+      if (again) this.requestRender();
       return;
     }
     const moving = this.controls.isLocked && this.held.size > 0;

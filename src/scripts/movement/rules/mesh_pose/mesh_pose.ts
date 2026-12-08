@@ -353,5 +353,6 @@ export const MESH_POSE_KNOWN_GAPS: readonly string[] = [
   'Chassis animation values (pelvis springs, step length, drag clamp, fly blend time, surface curves, jump settings) are a data stand-in from a probe export of the chassis ABP_* Blueprints until the Exporter and Parser carry them (06-open-items.md, Chores).',
   "Module attach: the chassis Pelvis component is taken to sit at the robot mesh's origin (every chassis's data says so); the runtime attach call is unread (part 6 Unknowns).",
   'Only the chassis is drawn: the torso aims at the camera on its own (unread), so torso, shoulders and weapons are not shown.',
+  'Sway springs lead a moving target: the stock FloatSpringInterp with target velocity amount 1, as findings part 5 specifies it, settles about one frame of travel ahead of a target at constant speed (14.86 cm at 1000 cm/s and 60 fps), so the pelvis rides about v x dt back at speed and the offset depends on the frame rate; firing-range Y4 would show whether the game does the same.',
   "Mesh arithmetic: the quaternion and float springs follow UE's declared float and double types but are not checked bit for bit against UE (display only).",
 ];

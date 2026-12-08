@@ -80,3 +80,17 @@ export function parseChassisLevel(
     source,
   };
 }
+
+/** A requested level (`level=`) checked against the module's table: 1 to
+ * its highest. Throws, naming the range, outside it (the game's lookup
+ * would fall back to the scaler's defaults there, which no player's module
+ * reaches). */
+export function checkLevel(
+  table: Readonly<Record<string, unknown>>,
+  chassisId: string,
+  level: number
+): void {
+  const { moduleId, maxLevel } = parseChassisLevel(table, chassisId, null);
+  if (!Number.isInteger(level) || level < 1 || level > maxLevel)
+    throw new Error(`level=${level}: ${moduleId} has levels 1 to ${maxLevel}`);
+}

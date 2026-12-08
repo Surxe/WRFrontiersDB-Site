@@ -18,7 +18,7 @@ import { collidersFromFile } from '../../src/scripts/movement/collision/export_l
 import { ExactCollisionWorld } from '../../src/scripts/movement/collision/exact/world';
 import { MovementSession } from '../../src/scripts/movement/session';
 import {
-  PROTOTYPE_CHASSIS,
+  DEFAULT_CHASSIS,
   optionValues,
   readDriveOptions,
 } from '../../src/scripts/map_viewer/drive/options';
@@ -127,7 +127,7 @@ function benchMap(map: string): void {
   const session = new MovementSession({
     collision: world,
     ...tables,
-    chassisId: PROTOTYPE_CHASSIS,
+    chassisId: DEFAULT_CHASSIS,
     level: options.level,
     tierOverride: options.tierOverride,
     capsule: options.capsule,

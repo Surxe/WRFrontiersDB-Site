@@ -77,8 +77,8 @@ export const RULES_KNOWN_GAPS: readonly string[] = [
   "Wall-hit slowdown on vertical walls: UE often takes StepUp's path where the port slides (engine gap, parallel contacts, D23/D25); the slowdown still applies (the foot ends within 1 cm) but its direction follows the port's slide.",
   "CalcVelocity's integrate limit is ported as the finding writes it (|V| > MaxInputSpeed); stock uses IsExceedingMaxSpeed's 1 % tolerance there. Not re-read.",
   "GetMaxSpeed's slope bonus is also gated on `FUN_1455956a0` returning false (unread); the port takes it as false.",
+  "Turning (DesiredYaw's 110-degree backpedal limit, the forced turn above min(0.9 MaxSpeed, 1700) cm/s backwards, the 180 deg/s steering limit, the per-world-axis friction weight) is ported from the code and unmeasured: firing-range Y1 to Y3, and Y5 to say which rotation mechanic shapes movement in game (findings/robot-rotation-collision.md section 5).",
   "Stat channels (MaxSpeed, MaxAcceleration, RotationRateYaw, Friction) pass values through unchanged apart from the dash's MaxSpeedModifier: no buffs in the MVP (findings step 2).",
-  "Spawn facing: the capsule starts at yaw 0 (the spawn pin's rotation is session 6's).",
   "Capsule rotation is kept as a yaw in doubles; UE stores the component's quaternion (rotator round trip, SCENECOMPONENT_QUAT_TOLERANCE): differences below 1e-6 degrees.",
 ];
 

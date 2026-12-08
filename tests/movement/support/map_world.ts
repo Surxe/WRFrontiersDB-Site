@@ -1,0 +1,69 @@
+/**
+ * A map's collision world and spawn points as drive mode loads them: the
+ * collision export's parts for a mode (base, its sublevels, the heaviest
+ * lighting variant), the mode's spawn pins in drive mode's order
+ * (map_viewer/pins.ts spawnPins), and the start each one gives
+ * (movement/start_point.ts; the playable-box stand-in without pins).
+ */
+import fs from 'fs';
+import path from 'path';
+import { collidersFromFile } from '../../../src/scripts/movement/collision/export_loader';
+import { ExactCollisionWorld } from '../../../src/scripts/movement/collision/exact/world';
+import { parseCollisionFile } from '../../../src/scripts/movement/data/collision_file';
+import { startPoint } from '../../../src/scripts/movement/start_point';
+import { ROBOT_CAPSULE } from '../../../src/scripts/movement/rules/tuned_movement';
+import type { Vec3 } from '../../../src/scripts/movement/math/vec';
+import { spawnPins } from '../../../src/scripts/map_viewer/pins';
+import type { MapPins } from '../../../src/types/map';
+import { DATA } from './drive_session';
+
+export interface MapEntry {
+  id: string;
+  modes: { id: string }[];
+  files: { collision?: string; pins: string };
+}
+
+export const MAPS = Object.entries(
+  JSON.parse(
+    fs.readFileSync(path.join(DATA, 'Objects', 'Map.json'), 'utf-8')
+  ) as Record<string, Omit<MapEntry, 'id'>>
+).map(([id, entry]) => ({ id, ...entry }) as MapEntry);
+
+export const hasCollisionExport = MAPS.some((m) => m.files.collision);
+
+export interface MapStart {
+  location: Vec3;
+  yaw: number;
+  standIn: boolean;
+}
+
+export interface LoadedMap {
+  world: ExactCollisionWorld;
+  /** The mode loaded (the viewer's default: the map's first). */
+  mode: string | null;
+  /** One start per spawn pin; the stand-in alone when there are none. */
+  starts: MapStart[];
+}
+
+export function loadMap(map: MapEntry, mode?: string | null): LoadedMap {
+  const bytes = fs.readFileSync(path.join(DATA, map.files.collision!));
+  const file = parseCollisionFile(
+    bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
+  );
+  const chosen = mode === undefined ? (map.modes[0]?.id ?? null) : mode;
+  const { set } = collidersFromFile(file, { mode: chosen, lighting: null });
+  const world = new ExactCollisionWorld(set);
+  const pins = JSON.parse(
+    fs.readFileSync(path.join(DATA, map.files.pins), 'utf-8')
+  ) as MapPins;
+  const spawns = spawnPins(chosen ? (pins.modes[chosen]?.pins ?? []) : []);
+  const half = ROBOT_CAPSULE.halfHeight;
+  const starts =
+    spawns.length > 0
+      ? spawns.map((pin) => ({
+          ...startPoint(world, pin, pins.playable_box, half),
+          yaw: pin.yaw,
+        }))
+      : [{ ...startPoint(world, null, pins.playable_box, half), yaw: 0 }];
+  return { world, mode: chosen, starts };
+}

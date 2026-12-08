@@ -41,29 +41,3 @@ const LABELS: Readonly<Record<ValueSource, string>> = {
 };
 
 export const sourceLabel = (source: ValueSource): string => LABELS[source];
-
-/** Report the values that aren't established, once, in the console. */
-export function warnUnestablished(
-  values: readonly ValueProvenance[],
-  unapplied: readonly UnappliedField[]
-): void {
-  const shaky = values.filter(
-    ({ source }) => source !== 'data' && source !== 'finding'
-  );
-  if (shaky.length > 0) {
-    console.warn(
-      '[movement] values not established from the game:\n' +
-        shaky
-          .map(
-            (v) => `  ${LABELS[v.source]}: ${v.name} = ${v.value} (${v.note})`
-          )
-          .join('\n')
-    );
-  }
-  if (unapplied.length > 0) {
-    console.warn(
-      '[movement] exported fields loaded but not applied:\n' +
-        unapplied.map((f) => `  ${f.name}: ${f.why}`).join('\n')
-    );
-  }
-}
