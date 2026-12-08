@@ -41,6 +41,8 @@ export interface DriveSessionOptions {
   /** The torso whose camera rig is used; default the chassis's own. */
   torsoId?: string;
   cameraRig?: 'side' | 'central';
+  /** The Repulsor's level; default its highest, false: not fitted. */
+  repulsorLevel?: number | false;
 }
 
 export function driveSession(options: DriveSessionOptions): MovementSession {
@@ -61,6 +63,15 @@ export function driveSession(options: DriveSessionOptions): MovementSession {
     characterModules: readTable('CharacterModule'),
     modules: readTable('Module'),
     abilities: readTable('Ability'),
+    repulsor:
+      options.repulsorLevel === undefined
+        ? { moduleStats: readTable('ModuleStat'), level: null }
+        : options.repulsorLevel === false
+          ? null
+          : {
+              moduleStats: readTable('ModuleStat'),
+              level: options.repulsorLevel,
+            },
     fuel: parseFuelResource(characters),
     cameraSpring: parseCameraSpring(characters),
     chassisId: options.chassisId,
