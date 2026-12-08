@@ -6,6 +6,25 @@
  * FOCUS_DELAY frames (the game's tick order,
  * findings/update-order-2026-12-03.md; found first on take 3, takes 1 and 2
  * held out). Inferred: surf's dash before the recording.
+ *
+ * Recordings (D31; links are comments, the tests never read the videos; on
+ * Windows file:///C:/os-shared/... in place of file:///mnt/os-shared/...).
+ * Main cases with no test here yet:
+ * - fall off a ledge: file:///mnt/os-shared/dev/wrf-movement-sim/recordings/firing-range/2026-11-29/G1-Loki-max-1.mp4 (to -3),
+ *   file:///mnt/os-shared/dev/wrf-movement-sim/recordings/firing-range/2026-12-01/G1-respawn-Loki-max-1.mp4; no end-to-end test;
+ * - wave, no surf start (2026-12-04, first choice, no repeated frames, dashes
+ *   377 to 1085): file:///mnt/os-shared/dev/wrf-movement-sim/recordings/firing-range/2026-12-04/WAVENS-Tyr-max-3.mp4 (also -1, -2); no test;
+ * - wave, no target (dashes 591 to 1028 unfocused):
+ *   file:///mnt/os-shared/dev/wrf-movement-sim/recordings/firing-range/2026-12-04/WAVENT-Tyr-max-3.mp4 (also -4, -2); no test;
+ * - dash while turning (dash 500, view 497 to 503):
+ *   file:///mnt/os-shared/dev/wrf-movement-sim/recordings/firing-range/2026-12-04/SPIN-Tyr-max-7.mp4 (also -8); no test (the aim frame is
+ *   open, findings/techs-windows-2026-12-04.md);
+ * - dash cooldown (HUD blanks 141/213/288/361 and 177/249/325/405):
+ *   file:///mnt/os-shared/dev/wrf-movement-sim/recordings/firing-range/2026-12-04/CD-gearhead-Tyr-max-1.mp4,
+ *   file:///mnt/os-shared/dev/wrf-movement-sim/recordings/firing-range/2026-12-04/CD-none-Tyr-max-1.mp4; the 1.2 s is set per test below;
+ * - camera sensitivity: file:///mnt/os-shared/dev/wrf-movement-sim/recordings/firing-range/2026-12-04/SENS-31-Tyr-max-1.mp4 (also 15, 62)
+ *   with reads/mouse-2026-12-04.csv; not modelled;
+ * - repulsor: file:///mnt/os-shared/dev/wrf-movement-sim/recordings/firing-range/2026-11-29/TECH-repulsor-Artemis-13-1.mp4; not in the MVP.
  */
 import fs from 'fs';
 import path from 'path';
@@ -148,6 +167,8 @@ const surf: Setup = {
   priorJump: true,
 };
 
+/** Lone surf: file:///mnt/os-shared/dev/wrf-movement-sim/recordings/firing-range/2026-11-29/TECH-surf-Loki-max-1.mp4 (no fresh-robot take:
+ * block A was dropped, 2026-12-04). */
 describe('surf (Loki)', () => {
   it('keeps its speed as recorded after an earlier ground dash', () => {
     const r = run(TECHS.surf, { ...surf, priorDash: true });
@@ -184,6 +205,13 @@ const peaks = (take: Take, kmh: number[]): [number, number][] =>
     ];
   });
 
+/**
+ * Surf into a chained wave: wave1 to wave3 are
+ * file:///mnt/os-shared/dev/wrf-movement-sim/recordings/firing-range/2026-11-29/TECH-wavedash-Tyr-max-1.mp4 (to -3).
+ * Newer takes (free jump first, infinite fuel in the tests; not yet
+ * tested): file:///mnt/os-shared/dev/wrf-movement-sim/recordings/firing-range/2026-12-04/TECH-wavedash-Tyr-max-6.mp4 (dashes 549 to 1281;
+ * also -7; -4 has no free jump).
+ */
 describe('wave dash (Tyr)', () => {
   // Take, setup, tolerance of a peak (km/h), jumps chained, landings.
   it.each<[keyof typeof TECHS, Setup, number, number, number[]]>([
@@ -221,6 +249,7 @@ describe('wave dash (Tyr)', () => {
   });
 });
 
+/** file:///mnt/os-shared/dev/wrf-movement-sim/recordings/firing-range/2026-11-29/TECH-surfdash-Tyr-max-1.mp4 */
 describe('surf dash (Tyr), through the fifth dash', () => {
   it('peaks and jumps as recorded', () => {
     const r = run(TECHS.sdash, { ...tyr, cooldown: 1.2 });
@@ -261,6 +290,8 @@ describe('reversing into a wall (Loki)', () => {
  * The Bastion take is Siren legs (Ethan; filed as Loki); its Jump Jet data
  * equals Loki's.
  */
+/** Lone jump on a new robot: file:///mnt/os-shared/dev/wrf-movement-sim/recordings/firing-range/2026-12-01/G1b-firstjump-Loki-max-1.mp4,
+ * file:///mnt/os-shared/dev/wrf-movement-sim/recordings/firing-range/2026-12-01/G1b-bastion-firstjump-Loki-max-1.mp4. */
 describe('gravity scale of a new robot (Loki)', () => {
   it('is 1.2 while the first Jump is powered, 1.0 after and later', () => {
     const set = emptyColliderSet();
