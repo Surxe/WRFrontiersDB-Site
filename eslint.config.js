@@ -7,7 +7,7 @@ import astroParser from 'astro-eslint-parser';
 // The movement simulation (src/scripts/movement/) is plain TypeScript: no
 // three.js, no DOM, nothing from the viewers or robot code. The map viewer
 // depends on it, never the reverse. Inside it, data/ depends on nothing else
-// in movement/, engine/ never reaches into rules/, and engine/ and rules/ use
+// in movement/, engine/ never reaches into rules/, and engine/, rules/ and camera/ use
 // only the CollisionWorld interface (collision/world), never the exact
 // collision layer behind it. (Flat config replaces a rule's options per
 // block, so each block lists every pattern that applies to it.)
@@ -60,6 +60,12 @@ const movementRules = [
   },
   {
     files: [`${MOVEMENT}/rules/**/*.ts`],
+    rules: {
+      'no-restricted-imports': restrict(NOT_VIEWER, NOT_COLLISION_IMPL),
+    },
+  },
+  {
+    files: [`${MOVEMENT}/camera/**/*.ts`],
     rules: {
       'no-restricted-imports': restrict(NOT_VIEWER, NOT_COLLISION_IMPL),
     },

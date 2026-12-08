@@ -1,0 +1,61 @@
+/**
+ * The crosshair's aim point, `AimTarget` (`TargetComponentState`,
+ * ASCharacter+0x1540), as the player's own robot computes it every frame
+ * (`0x145682b70`, `STargetComponent::CalculateTarget` `0x14567c710`;
+ * findings/aim-point-and-camera.md, "The player's trace" and "The trace,
+ * settled"):
+ *
+ * 1. The camera's view: its location and forward (spring_arm.ts).
+ * 2. The start: with `d = eyes - camera`, `t = d . forward` and `perp` the
+ *    rest of `d`, `t + cot(MaxCameraAngleDegrees3P) perp` along the ray
+ *    (`0x14568ddf0` sets +0x110; 60 degrees from the SCharacter
+ *    constructor). `eyes` is the root plus BaseEyeHeight.
+ * 3. A line trace from there to 200000 cm along the view.
+ * 4. A hit gives its ImpactPoint; a miss gives the end point.
+ *
+ * The dash then aims along `AimTarget - capsule`
+ * (rules/abilities/dash_direction.ts).
+ *
+ * Not ported, known gaps (camera/known_gaps.ts): convergence on a focused
+ * enemy (no focus actors in the MVP), the artillery camera's longer trace,
+ * the optional extra rotation, the trace channel (the collision world is
+ * what a robot's capsule blocks on).
+ */
+import type { CollisionWorld } from '../collision/world';
+import { addScaled, dot, sub, vec, type Vec3 } from '../math/vec';
+
+/** The trace's length from the camera, cm (2 km). */
+export const AIM_TRACE_LENGTH = 200000;
+/** InitialTargetDistance: before the first trace the point is the capsule
+ * plus its forward times this, cm. */
+export const INITIAL_TARGET_DISTANCE = 20000;
+
+export interface AimTrace {
+  /** AimTarget. */
+  point: Vec3;
+  /** The trace hit something (else the point is the trace's end). */
+  hit: boolean;
+  start: Vec3;
+  end: Vec3;
+}
+
+/** cot(MaxCameraAngleDegrees3P = 60 degrees). */
+const START_FACTOR = 1 / Math.tan(Math.PI / 3);
+/** BaseEyeHeight, cm: stock ACharacter's; WRF's value is unread. */
+export const BASE_EYE_HEIGHT = 64;
+
+/** Trace along the camera's view for a pawn root at `pawn`. */
+export function traceAim(
+  collision: CollisionWorld,
+  cameraLocation: Vec3,
+  forward: Vec3,
+  pawn: Vec3
+): AimTrace {
+  const d = sub(vec(pawn.x, pawn.y, pawn.z + BASE_EYE_HEIGHT), cameraLocation);
+  const t = dot(d, forward);
+  const perp = Math.sqrt(Math.max(0, dot(d, d) - t * t));
+  const start = addScaled(cameraLocation, forward, t + START_FACTOR * perp);
+  const end = addScaled(cameraLocation, forward, AIM_TRACE_LENGTH);
+  const hit = collision.lineTrace(start, end);
+  return { point: hit ? hit.impactPoint : end, hit: hit !== null, start, end };
+}
