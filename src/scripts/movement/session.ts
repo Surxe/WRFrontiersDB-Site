@@ -16,6 +16,7 @@ import { parseChassisLevel, type ChassisLevel } from './data/chassis_level';
 import { parseMovementType, type MovementType } from './data/movement_type';
 import { parseJetpack } from './data/jump_ability';
 import { parseDash, type DashData } from './data/dash_ability';
+import { parseRepulsor, type RepulsorData } from './data/repulsor_ability';
 import type { FuelResourceDefaults } from './data/character';
 import type { Capsule, CollisionWorld, QueryStats } from './collision/world';
 import type { StockParams } from './engine/stock_params';
@@ -69,6 +70,13 @@ export interface SessionOptions {
   capsule: Capsule;
   /** Fixed step length, s; null steps once per frame, as the game does. */
   stepSeconds: number | null;
+  /** The Repulsor gear, fitted: parsed `Objects/ModuleStat.json` (its
+   * level scale) and the gear's level (null: its highest). Absent or null:
+   * no Repulsor. */
+  repulsor?: {
+    moduleStats: Readonly<Record<string, unknown>>;
+    level: number | null;
+  } | null;
   /** Where the capsule's center starts, UE cm. */
   spawn: Vec3;
   /** The capsule's starting yaw, UE degrees (the spawn pin's); default 0. */
@@ -114,6 +122,7 @@ export class MovementSession {
   readonly robot: RobotCharacter;
   readonly jetpack: JetpackData;
   readonly dash: DashData;
+  readonly repulsor: RepulsorData | null;
   readonly chassisId: string;
   readonly movementType: MovementType;
   readonly chassisLevel: ChassisLevel;
@@ -159,6 +168,15 @@ export class MovementSession {
       options.characterModules,
       options.chassisId
     );
+    this.repulsor = options.repulsor
+      ? parseRepulsor(
+          options.abilities,
+          options.characterModules,
+          options.modules,
+          options.repulsor.moduleStats,
+          options.repulsor.level
+        )
+      : null;
     const torsoId =
       options.torsoId ??
       chassisTorso(options.characterModules, options.chassisId);
@@ -186,7 +204,8 @@ export class MovementSession {
       this.jetpack,
       this.dash,
       this.chassisLevel,
-      options.meshPose ?? null
+      options.meshPose ?? null,
+      this.repulsor
     );
     this.spawn = { location: options.spawn, yaw: options.spawnYaw ?? 0 };
     this.robot.respawn(this.spawn.location, this.spawn.yaw);
@@ -318,6 +337,7 @@ export class MovementSession {
     const abilities = {
       jump: input.jump,
       dash: input.dash,
+      repulsor: input.repulsor ?? false,
       aim: this.robot.dash.aim,
     };
     // UCharacterMovementComponent::TickComponent checks CheckStillInWorld

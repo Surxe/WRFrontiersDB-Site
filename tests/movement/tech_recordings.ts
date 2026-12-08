@@ -24,7 +24,7 @@
  *   file:///mnt/os-shared/dev/wrf-movement-sim/recordings/firing-range/2026-12-04/CD-none-Tyr-max-1.mp4; the sim uses that 1.2 s;
  * - camera sensitivity: file:///mnt/os-shared/dev/wrf-movement-sim/recordings/firing-range/2026-12-04/SENS-31-Tyr-max-1.mp4 (also 15, 62)
  *   with reads/mouse-2026-12-04.csv; not modelled;
- * - repulsor: file:///mnt/os-shared/dev/wrf-movement-sim/recordings/firing-range/2026-11-29/TECH-repulsor-Artemis-13-1.mp4; not in the MVP.
+ * - repulsor: tested below ("repulsor off the spawn"), file:///mnt/os-shared/dev/wrf-movement-sim/recordings/firing-range/2026-11-29/TECH-repulsor-Artemis-13-1.mp4.
  */
 import { CAMERA_ROTATION_LAG_SPEED } from '../../src/scripts/movement/camera/rotation_lag';
 import fs from 'fs';
@@ -447,5 +447,75 @@ describe('gravity scale of a new robot (Loki)', () => {
       expect(down).toBeGreaterThan(m.land[0]);
       expect(down).toBeLessThan(m.land[1] + 6);
     }
+  });
+});
+
+/**
+ * Repulsor off the spawn (Artemis L13, gear level unknown: its highest):
+ * file:///mnt/os-shared/dev/wrf-movement-sim/recordings/firing-range/2026-11-29/TECH-repulsor-Artemis-13-1.mp4
+ * Start at the 0 m marker (8.25 m ahead of the spawn), look back at a
+ * target 413 m away, tap Space (overlay 39 to 47), fire the Repulsor near
+ * the apex. E is not on the key overlay: the range readout (a 5-frame
+ * sample-and-hold) holds 416 m to frame 155 and reads 418 at 156, so the
+ * push starts between 151 and 156; the press is taken at 152. The range's
+ * growth is the speed away from the target (findings/repulsor-2026-12-07.md).
+ * The take followed the Artemis fuel take, so the robot had jumped before
+ * (gravity scale 1.0): the used robot matches the landing, a fresh one lands
+ * 30 frames early.
+ */
+describe('repulsor off the spawn (Artemis)', () => {
+  /** Range growth, m/s, between game frames (the readout, OCR). */
+  const RECORDED: [number, number, number][] = [
+    [165, 200, 66.9],
+    [200, 300, 63.6],
+    [300, 400, 39.0],
+    [400, 475, 17.6],
+  ];
+  const FIRE = 152;
+
+  function take(usedRobot: boolean) {
+    range ??= firingRangeStart();
+    const s = driveSession({
+      world: range.world,
+      chassisId: 'BP_Module_Artemis_Chassis.0',
+      level: 13,
+      spawn: vec(range.spawn.x, range.spawn.y + 825, range.spawn.z),
+      spawnYaw: range.yaw,
+      mapId: 'FiringRange',
+      cameraRig: 'side',
+    });
+    const ahead = { ...NO_INPUT, viewYaw: range.yaw, viewPitch: -5 };
+    const back = { ...NO_INPUT, viewYaw: range.yaw + 180, viewPitch: -2 };
+    for (let i = 0; i < 180; i++) s.update(1 / 60, ahead);
+    if (usedRobot) {
+      for (let i = 0; i < 3; i++) s.update(1 / 60, { ...ahead, jump: true });
+      for (let i = 0; i < 600; i++) s.update(1 / 60, ahead);
+    }
+    const y0 = s.movement.location.y;
+    const ys: number[] = [];
+    for (let f = 0; f < 480; f++) {
+      s.update(1 / 60, {
+        ...back,
+        jump: f - LAG >= 39 && f - LAG <= 47,
+        repulsor: f === FIRE,
+      });
+      ys.push((s.movement.location.y - y0) / 100);
+    }
+    return ys;
+  }
+
+  it('flies back at the recorded speed (within 3 %)', () => {
+    const ys = take(true);
+    for (const [a, b, mps] of RECORDED.slice(0, 2))
+      expect(
+        Math.abs((ys[b] - ys[a]) / ((b - a) / 60) - mps) / mps
+      ).toBeLessThan(0.03);
+  });
+
+  it('lands and stops about 240 m back, as recorded (used robot)', () => {
+    const ys = take(true);
+    expect(Math.abs(ys[475] - 240)).toBeLessThan(15);
+    const [, , last] = RECORDED[3];
+    expect(Math.abs((ys[475] - ys[400]) / (75 / 60) - last)).toBeLessThan(2);
   });
 });

@@ -63,7 +63,7 @@ export class DriveOverlay {
       `DRIVE MODE: UE 5.4 movement + WRF's rules + exported tuning`,
       `${session.chassisId} (${session.chassisLevel.moduleId} level ${session.chassisLevel.level}) -> ${session.movementType.id}`,
       locked
-        ? 'WASD move, Space jump (hold to fly), Left Shift dash, mouse look, T respawn, N next spawn, 1-6 one tier / 0 game blend, B hitboxes (damage), V shoulder/centre camera, H details (+ aim point), Esc release'
+        ? 'WASD move, Space jump (hold to fly), Left Shift dash, E repulsor, mouse look, T respawn, N next spawn, 1-6 one tier / 0 game blend, B hitboxes (damage), V shoulder/centre camera, H details (+ aim point), Esc release'
         : 'Click "Fly" (or press F) to capture the mouse and drive',
       '',
       `Speed     ${Math.round(size2D(m.velocity))} cm/s ground, ${Math.round(m.velocity.z)} cm/s vertical`,
@@ -71,6 +71,11 @@ export class DriveOverlay {
       `Fuel      ${robot.fuel.value.toFixed(2)} / ${robot.fuel.maxValue}${robot.fuel.regenBlockers.active ? ' (no regen)' : ''}; jump costs ${session.jetpack.jumpFuelCost}, a dash needs ${robot.dash.startFuel}`,
       `Jump Jet  ${robot.jetpack.state}, gravity scale ${m.params.gravityScale}`,
       `Dash      ${robot.dash.state}${robot.dash.isActive ? ` ${robot.dash.elapsed().toFixed(2)} / ${robot.dash.initialDuration} s` : ''}${robot.dash.cooldownRemaining > 0 ? `, cooldown ${robot.dash.cooldownRemaining.toFixed(2)} s` : ''}${robot.dash.canDash ? '' : ', not enough fuel'}`,
+      ...(robot.repulsor
+        ? [
+            `Repulsor  level ${robot.repulsor.data.level}, ${(robot.repulsor.data.impulsePower / m.params.mass).toFixed(0)} cm/s back + ${(robot.repulsor.data.minVerticalImpulsePower / m.params.mass).toFixed(0)} up, fired ${robot.repulsor.fired}`,
+          ]
+        : []),
       `Floor     ${floor.blockingHit ? `${v3(floor.hitResult.impactNormal)} ${floor.isWalkableFloor() ? 'walkable' : 'unwalkable'}, dist ${floor.getDistanceToFloor().toFixed(2)}` : 'none'}`,
       `Tiers     ${m.properties.describe()} of 0-${session.movementType.tiers.length - 1}`,
       `Camera    ${session.torsoCamera.id} ${session.cameraRigKind === 'side' ? 'shoulder' : 'centre'}${session.lastCamera ? `, arm ${session.lastCamera.armLength.toFixed(0)} cm${session.lastCamera.probeHit ? ' (probe hit)' : ''}` : ''}`,

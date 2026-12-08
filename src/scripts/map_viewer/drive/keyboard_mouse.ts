@@ -2,7 +2,8 @@
  * Keyboard and mouse to the movement's plain input state, while the pointer
  * is locked on the viewer's canvas (the same lock fly mode uses):
  * WASD / arrows move, the mouse looks, Space (held) is the Jump Jet, Left
- * Shift is Dash Thrusters (the game's default bindings, BINDINGS). Number
+ * Shift is Dash Thrusters, E the Repulsor gear (the game's default
+ * bindings, BINDINGS). Number
  * keys pick a speed tier (0: the game's blend), T respawns, N moves to the
  * next spawn pin, H shows the details, B the hitboxes, V switches the camera
  * rig; these are reported through callbacks, as is a change of
@@ -31,6 +32,9 @@ export const BINDINGS = {
   left: ['KeyA', 'ArrowLeft'],
   jump: ['Space'],
   dash: ['ShiftLeft'],
+  /** The gear's ability key (the game's default gear binding, Ethan
+   * 2026-12-07); the Repulsor is always fitted in drive mode. */
+  repulsor: ['KeyE'],
 } as const;
 
 const FORWARD = new Set<string>(BINDINGS.forward);
@@ -39,6 +43,7 @@ const RIGHT = new Set<string>(BINDINGS.right);
 const LEFT = new Set<string>(BINDINGS.left);
 const JUMP = new Set<string>(BINDINGS.jump);
 const DASH = new Set<string>(BINDINGS.dash);
+const REPULSOR = new Set<string>(BINDINGS.repulsor);
 
 export interface InputCallbacks {
   /** A digit key: 1-9 use tier 0-8 alone, 0 returns to the game's blend. */
@@ -112,6 +117,7 @@ export class KeyboardMouseInput {
       viewPitch: this.pitch,
       jump: [...JUMP].some((k) => this.held.has(k)),
       dash: [...DASH].some((k) => this.held.has(k)),
+      repulsor: [...REPULSOR].some((k) => this.held.has(k)),
     };
   }
 
@@ -128,7 +134,8 @@ export class KeyboardMouseInput {
       RIGHT.has(code) ||
       LEFT.has(code) ||
       JUMP.has(code) ||
-      DASH.has(code)
+      DASH.has(code) ||
+      REPULSOR.has(code)
     ) {
       event.preventDefault();
       if (down) this.held.add(code);

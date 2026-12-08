@@ -308,6 +308,7 @@ export class DriveMode {
       modules,
       characters,
       abilities,
+      moduleStats,
       collisionBytes,
       model,
     ] = await Promise.all([
@@ -315,6 +316,7 @@ export class DriveMode {
       table('Module'),
       table('Character'),
       table('Ability'),
+      table('ModuleStat'),
       fetchBytes(`${dataRoot}/${collisionFile}`),
       fetchJson<ModuleModel>(`${dataRoot}/Models/${chassisId}.json`).catch(
         (err: unknown) => {
@@ -396,6 +398,9 @@ export class DriveMode {
       cameraSpring: parseCameraSpring(characters),
       chassisId,
       level: options.level,
+      // Always fitted, at its highest level (Ethan, 2026-12-07: no gear
+      // selection yet).
+      repulsor: { moduleStats, level: null },
       tierOverride: options.tierOverride,
       capsule: options.capsule,
       stepSeconds: options.hz === null ? null : 1 / options.hz,
@@ -554,7 +559,14 @@ export class DriveMode {
     const input =
       this.scripted || this.input.locked
         ? view
-        : { ...view, forward: 0, right: 0, jump: false, dash: false };
+        : {
+            ...view,
+            forward: 0,
+            right: 0,
+            jump: false,
+            dash: false,
+            repulsor: false,
+          };
     const result = session.update(frameSeconds, input);
     if (result.fellOutOfWorld) this.fellOutOfWorld++;
     this.lastFrameStats = result;

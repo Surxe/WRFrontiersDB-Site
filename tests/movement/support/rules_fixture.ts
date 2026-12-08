@@ -27,6 +27,7 @@ import {
   type ChassisFuel,
 } from '../../../src/scripts/movement/rules/robot_character';
 import { parseDash } from '../../../src/scripts/movement/data/dash_ability';
+import { parseRepulsor } from '../../../src/scripts/movement/data/repulsor_ability';
 import { parseMapPhysics } from '../../../src/scripts/movement/data/map_physics';
 import { parseMovementType } from '../../../src/scripts/movement/data/movement_type';
 import { vec, type Vec3 } from '../../../src/scripts/movement/math/vec';
@@ -263,6 +264,8 @@ export interface RobotOptions {
   /** The chassis level (null: its highest). Drives the fuel maximum only:
    * the movement stays at the highest level's tuning. */
   level?: number | null;
+  /** Fit the Repulsor gear at this level (null: its highest). */
+  repulsor?: number | null;
 }
 
 /** Loki as a robot (Jump Jet and fuel, findings step 5) on fixture
@@ -293,7 +296,17 @@ export function chassisRobot(
     parseDash(readTable('Ability'), readTable('CharacterModule'), chassis),
     options.fuelMax === undefined
       ? fuel
-      : { ...fuel, fuelCapacity: options.fuelMax }
+      : { ...fuel, fuelCapacity: options.fuelMax },
+    null,
+    options.repulsor === undefined
+      ? null
+      : parseRepulsor(
+          readTable('Ability'),
+          readTable('CharacterModule'),
+          readTable('Module'),
+          readTable('ModuleStat'),
+          options.repulsor
+        )
   );
   robot.respawn(location);
   return robot;

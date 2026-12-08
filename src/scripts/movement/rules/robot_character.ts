@@ -12,6 +12,8 @@
  *    (`0x145527370` -> `0x145578b10`), and every two-legged chassis
  *    Blueprint lists Dash Thrusters before the Jump Jet, so the dash ticks
  *    first and the Jump Jet sees its fuel spend and forces (MVP session 5).
+ *    The Repulsor gear (when fitted) ticks after them: a gear module's place
+ *    in the module order is unread.
  */
 import type { Vec3 } from '../math/vec';
 import type { JetpackData } from '../data/jump_ability';
@@ -21,6 +23,8 @@ import type { ChassisLevel } from '../data/chassis_level';
 import type { ValueProvenance } from '../placeholders';
 import { Jetpack } from './abilities/jetpack';
 import { DashAbility } from './abilities/dash';
+import { RepulsorAbility } from './abilities/repulsor';
+import type { RepulsorData } from '../data/repulsor_ability';
 import { GameplayResource } from './fuel';
 import type { TunedCharacterMovement } from './tuned_movement';
 import { MeshPose } from './mesh_pose/mesh_pose';
@@ -47,12 +51,16 @@ export interface AbilityInput {
   dash: boolean;
   /** Aim target minus capsule location: where the dash aims. */
   aim: Vec3;
+  /** The Repulsor input is held (a press fires it); absent: not held. */
+  repulsor?: boolean;
 }
 
 export class RobotCharacter {
   readonly fuel: GameplayResource;
   readonly jetpack: Jetpack;
   readonly dash: DashAbility;
+  /** The Repulsor gear (null: not fitted). */
+  readonly repulsor: RepulsorAbility | null;
   /** The visible mesh's pose (null: no model to pose). */
   readonly meshPose: MeshPose | null;
   /** Runs at the start of `characterMovementUpdated`, before the abilities
@@ -70,7 +78,9 @@ export class RobotCharacter {
     /** The fuel maximum: the chassis's FuelCapacity at its level, in place
      * of BP_Character's MaxValue (D29, firing range F1). */
     private readonly chassisFuel: ChassisFuel,
-    meshPose: MeshPoseSetup | null = null
+    meshPose: MeshPoseSetup | null = null,
+    /** The Repulsor gear's values (null: not fitted). */
+    repulsor: RepulsorData | null = null
   ) {
     this.fuel = new GameplayResource(
       chassisFuel.fuelCapacity,
@@ -78,6 +88,7 @@ export class RobotCharacter {
     );
     this.jetpack = new Jetpack(movement, this.fuel, jetpack);
     this.dash = new DashAbility(movement, this.fuel, dash);
+    this.repulsor = repulsor ? new RepulsorAbility(movement, repulsor) : null;
     movement.onMovementUpdated = (dt) => this.characterMovementUpdated(dt);
     this.meshPose = meshPose
       ? new MeshPose(movement, meshPose.settings, meshPose.pivot)
@@ -99,6 +110,7 @@ export class RobotCharacter {
     this.jetpack.activationHeld = input.jump;
     this.dash.setInput(input.dash);
     this.dash.aim = input.aim;
+    this.repulsor?.setInput(input.repulsor ?? false);
     const dt = Math.fround(deltaSeconds);
     this.meshPose?.beforeMovement(dt);
     this.movement.performMovement(deltaSeconds, inputVector);
@@ -111,6 +123,12 @@ export class RobotCharacter {
     this.fuel.regenerate(deltaSeconds);
     this.dash.tick(deltaSeconds);
     this.jetpack.tick(deltaSeconds);
+    if (this.repulsor) {
+      // GetActorTarget: the same aim point the dash reads, traced this
+      // update (onBeforeAbilities).
+      this.repulsor.aim = this.dash.aim;
+      this.repulsor.tick(deltaSeconds);
+    }
   }
 
   /** A new robot at `location` facing `yaw` (UE degrees): full fuel, Jump
@@ -118,6 +136,7 @@ export class RobotCharacter {
    * starts aligned with the capsule. */
   respawn(location: Vec3, yaw = 0): void {
     this.dash.reset();
+    this.repulsor?.reset();
     this.jetpack.reset();
     this.fuel.reset();
     this.movement.teleport(location);
@@ -150,6 +169,7 @@ export class RobotCharacter {
         note: `in game jumping has no cooldown (Ethan, D16); the data's ${d.cooldown ? `${d.cooldown.seconds} s ${d.cooldown.policy}` : 'none'} is not applied`,
       },
       ...this.dashProvenance(),
+      ...this.repulsorProvenance(),
       {
         name: 'Mass',
         value: `${s.mass} kg`,
@@ -176,6 +196,28 @@ export class RobotCharacter {
         value: `${cf.fuelCapacity} (chassis FuelCapacity at level ${cf.level})`,
         source: 'finding',
         note: `Module.json ${cf.moduleId} module_scalars FuelCapacity at level ${cf.level}, replacing BP_Character's MaxValue ${f.MaxValue}: measured, firing range F1 2026-11-29 (D29); the native writer is unread`,
+      },
+    ];
+  }
+
+  private repulsorProvenance(): ValueProvenance[] {
+    const r = this.repulsor;
+    if (!r) return [];
+    const d = r.data;
+    const per = (v: number) => (v / this.movement.params.mass).toFixed(1);
+    const last = r.lastImpulse;
+    return [
+      {
+        name: 'Repulsor',
+        value: `level ${d.level}: ${per(d.impulsePower)} cm/s away from the aim point, level, + ${per(d.minVerticalImpulsePower)} cm/s up${last ? `; last (${per(last.x)}, ${per(last.y)}, ${per(last.z)}) cm/s, ${r.fired} fired` : ''}`,
+        source: 'data',
+        note: `Ability.json ${d.id} ImpulsePower ${d.base.impulsePower}, MinVerticalImpulsePower ${d.base.minVerticalImpulsePower}, x ${d.scale.toFixed(6)} (Module.json ${d.moduleId} PrimaryParameter ${d.primaryParameter} / ${d.primaryParameterLevel1} at level 1, bSyncOwnerKickbackFromProjectileAndScaler); SetMovementMode(Falling) + AddImpulse / Mass (findings/repulsor-2026-12-07.md)`,
+      },
+      {
+        name: 'Repulsor charges',
+        value: 'always ready (E)',
+        source: 'placeholder',
+        note: `the game has ${d.maxCharges ?? '?'} charges and a ${d.cooldown} s cooldown at level ${d.level}; not applied (Ethan, 2026-12-07)`,
       },
     ];
   }

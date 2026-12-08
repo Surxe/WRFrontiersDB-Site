@@ -18,6 +18,8 @@ export interface InputState {
   jump: boolean;
   /** The dash input (Left Shift, the game's default, K1) is held. */
   dash: boolean;
+  /** The Repulsor gear's input (E) is held; absent: not held. */
+  repulsor?: boolean;
 }
 
 export const NO_INPUT: InputState = {
@@ -27,6 +29,7 @@ export const NO_INPUT: InputState = {
   viewPitch: 0,
   jump: false,
   dash: false,
+  repulsor: false,
 };
 
 /**
