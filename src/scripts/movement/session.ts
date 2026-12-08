@@ -79,6 +79,10 @@ export interface SessionOptions {
   } | null;
   /** Where the capsule's center starts, UE cm. */
   spawn: Vec3;
+  /** `BP_Character`'s `SpawnDuration`, s: the spawn lock after every spawn
+   * and respawn (data/character.ts `parseSpawnDuration`). Absent or null:
+   * no lock (tests replaying a robot that spawned long before). */
+  spawnDuration?: number | null;
   /** The capsule's starting yaw, UE degrees (the spawn pin's); default 0. */
   spawnYaw?: number;
   /** Engine parameters that differ from UE's defaults (world_setup.ts). */
@@ -205,7 +209,8 @@ export class MovementSession {
       this.dash,
       this.chassisLevel,
       options.meshPose ?? null,
-      this.repulsor
+      this.repulsor,
+      options.spawnDuration ?? null
     );
     this.spawn = { location: options.spawn, yaw: options.spawnYaw ?? 0 };
     this.robot.respawn(this.spawn.location, this.spawn.yaw);
@@ -435,11 +440,25 @@ export class MovementSession {
       ...this.robot.provenance(),
       ...this.cameraValues(),
       ...this.options.values,
+      ...this.spawnLockValues(),
       {
         name: 'Below KillZ',
         value: 'respawn',
         source: 'assumed',
         note: "UE's FellOutOfWorld destroys the robot; what WRF does next (death, respawn timer) is not modelled",
+      },
+    ];
+  }
+
+  private spawnLockValues(): ValueProvenance[] {
+    const d = this.robot.spawnDuration;
+    if (d === null) return [];
+    return [
+      {
+        name: 'Spawn lock',
+        value: `${d} s after each spawn${this.robot.spawnLocked ? ` (${(d - this.robot.sinceSpawn).toFixed(1)} s left)` : ''}: no move input, no abilities; the capsule falls`,
+        source: 'finding',
+        note: 'Character.json BP_Character.0 spawn_duration; ASCharacter::BeginPlay (0x14557dc60) blocks input, rotation and abilities until its timer (0x145587b60); IsMoveInputIgnored (0x1455956e0) makes GetMaxSpeed 0 (findings/static-gaps.md section 8)',
       },
     ];
   }

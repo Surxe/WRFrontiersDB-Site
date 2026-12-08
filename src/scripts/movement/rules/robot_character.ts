@@ -15,7 +15,7 @@
  *    The Repulsor gear (when fitted) ticks after them: a gear module's place
  *    in the module order is unread.
  */
-import type { Vec3 } from '../math/vec';
+import { ZERO, type Vec3 } from '../math/vec';
 import type { JetpackData } from '../data/jump_ability';
 import type { DashData } from '../data/dash_ability';
 import type { FuelResourceDefaults } from '../data/character';
@@ -69,6 +69,8 @@ export class RobotCharacter {
    * findings/techs-linux-2026-12-04.md section 5). The session sets
    * `dash.aim` here. */
   onBeforeAbilities: ((deltaSeconds: number) => void) | null = null;
+  /** Time since this robot spawned, s (the spawn lock's timer). */
+  sinceSpawn = 0;
 
   constructor(
     readonly movement: TunedCharacterMovement,
@@ -80,7 +82,11 @@ export class RobotCharacter {
     private readonly chassisFuel: ChassisFuel,
     meshPose: MeshPoseSetup | null = null,
     /** The Repulsor gear's values (null: not fitted). */
-    repulsor: RepulsorData | null = null
+    repulsor: RepulsorData | null = null,
+    /** `SpawnDuration` (`BP_Character` 3.0 s): the spawn lock after each
+     * spawn (findings/static-gaps.md section 8). Null: no lock (a robot
+     * that spawned long before, as in the firing-range takes). */
+    readonly spawnDuration: number | null = null
   ) {
     this.fuel = new GameplayResource(
       chassisFuel.fuelCapacity,
@@ -107,14 +113,39 @@ export class RobotCharacter {
    * `0x1455a69b0`); its rotation runs inside, from the PhysicsRotation
    * hook. */
   update(deltaSeconds: number, inputVector: Vec3, input: AbilityInput): void {
+    const locked = this.spawnLocked;
+    this.setSpawnBlockers(locked);
     this.jetpack.activationHeld = input.jump;
     this.dash.setInput(input.dash);
     this.dash.aim = input.aim;
     this.repulsor?.setInput(input.repulsor ?? false);
     const dt = Math.fround(deltaSeconds);
     this.meshPose?.beforeMovement(dt);
-    this.movement.performMovement(deltaSeconds, inputVector);
+    // IsMoveInputIgnored: AddMovementInput is dropped (Pawn.cpp:817).
+    this.movement.performMovement(deltaSeconds, locked ? ZERO : inputVector);
     this.meshPose?.afterMovement(dt);
+    this.sinceSpawn += deltaSeconds;
+  }
+
+  /**
+   * The spawn lock (`ASCharacter::BeginPlay` `0x14557dc60` until the
+   * one-shot `SpawnDuration` timer runs `0x145587b60`): the character
+   * holds its InputBlockers, RotationBlockers and CharacterBlockers and
+   * blocks every ability. Move input is ignored (`IsMoveInputIgnored`
+   * `0x1455956e0`), so WRF's GetMaxSpeed is 0; the abilities cannot leave
+   * Inactive (`0x1452d9a80`: "and not blocked"); the capsule still falls.
+   * Ends with the first update that starts `SpawnDuration` after the spawn
+   * (the timer's frame within the world tick is not modelled).
+   */
+  get spawnLocked(): boolean {
+    return this.spawnDuration !== null && this.sinceSpawn < this.spawnDuration;
+  }
+
+  private setSpawnBlockers(locked: boolean): void {
+    this.movement.moveInputIgnored = locked;
+    this.jetpack.blocked = locked;
+    this.dash.blocked = locked;
+    if (this.repulsor) this.repulsor.blocked = locked;
   }
 
   /** `ASCharacter::CharacterMovementUpdated` (`0x14557a060`). */
@@ -142,6 +173,8 @@ export class RobotCharacter {
     this.movement.teleport(location);
     this.movement.setYaw(yaw);
     this.meshPose?.reset();
+    this.sinceSpawn = 0;
+    this.setSpawnBlockers(this.spawnLocked);
   }
 
   provenance(): ValueProvenance[] {
@@ -183,7 +216,7 @@ export class RobotCharacter {
         note:
           j.gravityWriter === 'BP_Character'
             ? "BP_Character's 1.2 until the first Jump's power ends: measured (firing range G1, G1b)"
-            : 'the native jetpack writes 0 on Fly entry and 1.0 on the Jump and Fly exits; whether anything resets it afterwards is unmeasured (G2)',
+            : 'the native jetpack writes 0 on Fly entry and 1.0 on the Jump and Fly exits, and nothing resets it: falls after a Jump or Fly fit 1400 cm/s2 (firing range G2, J1)',
       },
       {
         name: 'Fuel',
@@ -253,8 +286,8 @@ export class RobotCharacter {
         value: dash.isActive
           ? `(${dir.x.toFixed(3)}, ${dir.y.toFixed(3)}, ${dir.z.toFixed(3)})`
           : 'set when a dash starts',
-        source: 'assumed',
-        note: "0x1452d7e30's player path from AimTarget - capsule (the traced crosshair point, camera/aim_trace.ts); firing range D1b's landings within 5 frames",
+        source: 'finding',
+        note: "0x1452d7e30's player path from AimTarget - capsule (the traced crosshair point, camera/aim_trace.ts); firing range D1 (ground W, D, S and none along the camera yaw, never upward in the air) and D1b (downward air dashes land within 5 frames)",
       },
       {
         name: 'Dash top speed',
@@ -262,14 +295,14 @@ export class RobotCharacter {
           modifiers.length > 0
             ? `MaxSpeedChannel + ${modifiers.join(' + ')} now`
             : 'MaxSpeedChannel unmodified now',
-        source: 'assumed',
-        note: "the first action's MaxSpeedModifier taken as an Add to the channel (D2, unread operator)",
+        source: 'finding',
+        note: "the first action's MaxSpeedModifier adds to the channel: measured (firing range D2, Loki: 116 km/h to a 200-201 km/h peak; the operator code is unread)",
       },
       {
         name: 'Dash key',
         value: 'Left Shift',
         source: 'finding',
-        note: "the game's default binding (firing-range item K1, Ethan 2026-11-22); a press sets the activation flag (binding untraced)",
+        note: "the game's default binding (firing-range item K1, Ethan 2026-11-22); Enhanced Input's Started sets the activation flag, Completed clears it (0x1455786e0, 0x145589ea0; findings/static-gaps.md section 6)",
       },
     ];
   }

@@ -48,8 +48,9 @@ export class Jetpack {
   enoughFuelToJump = false;
   /** The ability's activation-held flag (`+0x290`): the jump input. */
   activationHeld = false;
-  /** The ability is blocked (the Fly exit's check); nothing blocks it in
-   * the MVP. */
+  /** The ability is blocked (the Fly exit's check, and leaving Inactive:
+   * `0x1452d9a80`, "and not blocked"); the spawn lock blocks it
+   * (robot_character.ts). */
   blocked = false;
   gravityWriter: GravityWriter = 'BP_Character';
   /** The last thrust request, cm/s^2 (debug readout and tests). */
@@ -108,7 +109,7 @@ export class Jetpack {
   /** Inactive tick (`0x1453366e0`): event `10 + IsMovingOnGround` while
    * the input is held. */
   private tickInactive(): void {
-    if (!this.activationHeld || !this.canStart()) return;
+    if (!this.activationHeld || this.blocked || !this.canStart()) return;
     this.transition(this.movement.isMovingOnGround() ? 'jump' : 'fly');
   }
 
