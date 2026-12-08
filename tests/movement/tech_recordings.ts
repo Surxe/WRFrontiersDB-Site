@@ -26,6 +26,7 @@
  *   with reads/mouse-2026-12-04.csv; not modelled;
  * - repulsor: file:///mnt/os-shared/dev/wrf-movement-sim/recordings/firing-range/2026-11-29/TECH-repulsor-Artemis-13-1.mp4; not in the MVP.
  */
+import { CAMERA_ROTATION_LAG_SPEED } from '../../src/scripts/movement/camera/rotation_lag';
 import fs from 'fs';
 import path from 'path';
 import { describe, expect, it } from 'vitest';
@@ -97,6 +98,9 @@ interface Setup {
  * Loaded once. */
 let range: ReturnType<typeof firingRangeStart> | null = null;
 
+/** The arm's rotation lag per 60 fps frame: clamp(speed x dt, 0, 1). */
+const EASE = Math.fround(CAMERA_ROTATION_LAG_SPEED * Math.fround(1 / 60));
+
 /** Where a take runs: `map`, end to end on the Firing Range's collision
  * from its spawn; `flat`, the same start over a flat floor at the lane's
  * height (the movement model alone, without the lane's geometry). */
@@ -120,9 +124,18 @@ function run(take: Take, setup: Setup, ground: Ground = 'map') {
     mapId: 'FiringRange',
     cameraRig: setup.cameraRig ?? 'side',
   });
+  // The view was tracked off the video: the rendered camera, which trails
+  // the control rotation by the arm's rotation lag. The sim eases the
+  // control rotation itself, so feed it the control rotation: each frame's
+  // tracked change over the lag's ease (camera/rotation_lag.ts; 0.833 at
+  // 60 fps). Takes from a mouse log (exact_recordings.ts) need no undoing.
+  const control = take.view.map((v, i): [number, number] => {
+    const p = take.view[Math.max(0, i - 1)];
+    return [p[0] + (v[0] - p[0]) / EASE, p[1] + (v[1] - p[1]) / EASE];
+  });
   const look = (f: number) => ({
-    viewPitch: take.view[f][0],
-    viewYaw: 90 - take.view[f][1],
+    viewPitch: control[f][0],
+    viewYaw: 90 - control[f][1],
   });
   const rest = { ...NO_INPUT, ...look(0) };
   const wait = (n: number, input = rest) => {

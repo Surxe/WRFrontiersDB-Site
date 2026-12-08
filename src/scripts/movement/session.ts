@@ -31,6 +31,8 @@ import {
 } from './data/torso_camera';
 import { placeCamera, type CameraPlacement } from './camera/spring_arm';
 import { CameraSpring } from './camera/camera_spring';
+import { easeArmRotation } from './camera/rotation_lag';
+import type { Rotator } from './math/ue_rotation';
 import type { CameraSpringData } from './data/camera_spring';
 import { traceAim, type AimTrace } from './camera/aim_trace';
 import { FixedStep } from './sim/fixed_step';
@@ -89,6 +91,13 @@ export interface SessionOptions {
   cameraRig?: CameraRigKind;
 }
 
+/** The control rotation the input carries (roll 0). */
+const controlRotation = (input: InputState): Rotator => ({
+  pitch: input.viewPitch,
+  yaw: input.viewYaw,
+  roll: 0,
+});
+
 export interface FrameStats {
   /** The capsule was below KillZ at the start of the update: UE's
    * FellOutOfWorld; the session respawned it. */
@@ -116,6 +125,10 @@ export class MovementSession {
   readonly torsoCamera: TorsoCamera;
   private rigKind: CameraRigKind;
   private readonly spring: CameraSpring;
+  /** The arm's PreviousDesiredRot: its eased rotation after the last
+   * movement update (camera/rotation_lag.ts); null until the first, and
+   * after a respawn or a rig switch. */
+  private armRotation: Rotator | null = null;
   /** The camera and aim trace of the last update (null before the first). */
   lastCamera: CameraPlacement | null = null;
   lastAim: AimTrace | null = null;
@@ -242,16 +255,28 @@ export class MovementSession {
     if (!this.torsoCamera[kind] || kind === this.rigKind) return;
     this.rigKind = kind;
     this.spring.reset(this.movement.location, this.rig().targetOffset);
+    // Not read: whether the game's shoulder switch
+    // (CharacterShoulderCameraOffsetChanged) touches the arm's rotation;
+    // the switch here starts the lag afresh (camera/known_gaps.ts).
+    this.armRotation = null;
+  }
+
+  /** The rotation the camera looks along: the arm's eased rotation
+   * (rotation lag), or the view itself before the first update. */
+  cameraRotation(input: InputState): Rotator {
+    return this.armRotation ?? controlRotation(input);
   }
 
   /** The camera with the pawn root drawn at `location` (the spring's arm
-   * moves along), probe included. */
+   * moves along), probe included: along the eased rotation, with the
+   * pitch curves at the control pitch. */
   camera(location: Vec3, input: InputState): CameraPlacement {
     return placeCamera(
       add(this.spring.arm, sub(location, this.movement.location)),
-      { pitch: input.viewPitch, yaw: input.viewYaw },
+      this.cameraRotation(input),
       this.rig(),
-      this.options.collision
+      this.options.collision,
+      input.viewPitch
     );
   }
 
@@ -268,7 +293,11 @@ export class MovementSession {
     // and only then do the abilities tick, so a dash starting now aims from
     // where the robot and the camera are after this frame's move
     // (findings/techs-linux-2026-12-04.md section 5). Drive mode then draws
-    // the same camera the aim was traced from.
+    // the same camera the aim was traced from. The arm's update
+    // (0x1454098a0) moves the spring in the control rotation's yaw frame,
+    // then eases its rotation toward the control rotation (rotation lag);
+    // the camera and the aim use the eased rotation, the move input the
+    // control rotation (findings/rotation-lag-2026-12-07.md).
     let traced = false;
     this.robot.onBeforeAbilities = (dt) => {
       this.spring.update(
@@ -276,6 +305,12 @@ export class MovementSession {
         this.movement.location,
         view,
         this.rig().targetOffset
+      );
+      const target = controlRotation(input);
+      this.armRotation = easeArmRotation(
+        this.armRotation ?? target,
+        target,
+        dt
       );
       this.traceAim(input);
       traced = true;
@@ -353,6 +388,9 @@ export class MovementSession {
     const { location, yaw } = this.spawn;
     this.robot.respawn(location, yaw);
     this.spring.reset(location, this.rig().targetOffset);
+    // A new robot's arm starts on the control rotation (stock OnRegister
+    // places it without lag).
+    this.armRotation = null;
     this.previous = location;
     this.loop?.reset();
   }
