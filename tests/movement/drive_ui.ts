@@ -157,7 +157,8 @@ describe('known-gaps list', () => {
       .values()
       .filter((v) => v.source !== 'data' && v.source !== 'finding');
     expect(values?.items).toHaveLength(shaky.length);
-    expect(values?.items.some((i) => /Gravity scale/i.test(i))).toBe(true);
+    // Measured (firing range G1, G1b), so no longer listed.
+    expect(values?.items.some((i) => /Gravity ?scale/i.test(i))).toBe(false);
     for (const layer of layerGaps())
       expect(groups.find((g) => g.title === layer.title)?.items).toBe(
         layer.items

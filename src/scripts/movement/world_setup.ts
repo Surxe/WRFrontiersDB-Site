@@ -57,8 +57,8 @@ export function worldSetup(
       {
         name: 'GravityScale',
         value: `${pawn.GravityScale} (effective ${Math.round(physics.gravityZ * pawn.GravityScale)} cm/s2)`,
-        source: 'assumed',
-        note: `${bp}; known gap: whether it still applies before the first jump and after the jetpack writes 0 / 1.0 is unmeasured (firing range G1, G2)`,
+        source: 'finding',
+        note: `${bp}; a new robot's, until its first Jump or Fly ends and writes 1.0 (measured, firing range G1 and G1b)`,
       },
       data(
         'TerminalVelocity',
