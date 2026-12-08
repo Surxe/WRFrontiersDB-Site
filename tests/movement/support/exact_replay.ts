@@ -13,8 +13,8 @@
  *   per game frame: the game's frame counter steps by one);
  * - readouts (km/h) and the HUD's dash frames, per game frame, to compare.
  *
- * Start: the map's player start labelled "Firing Range"
- * (BP_TeamPlayerStart at -39200, -33800, 6792, yaw 90 = east on the map, in
+ * Start: drive mode's spawn 1, the player start labelled "Firing Range" in
+ * Maps/FiringRange.json (-39200, -33800, 6792, yaw 90 = east on the map, in
  * front of the lane's 0 m mark), a new robot (gravity scale 1.2 until its
  * first Jump ends).
  */
@@ -33,7 +33,7 @@ import {
 } from '../../../src/scripts/movement/math/vec';
 import type { MovementSession } from '../../../src/scripts/movement/session';
 import { driveSession } from './drive_session';
-import { loadMap, MAPS } from './map_world';
+import { firingRangeStart } from './map_world';
 
 export interface ExactTake {
   take: string;
@@ -86,8 +86,6 @@ export function readoutError(kmh: number[], f: number, v: number): number {
 
 /** Frames the focus trails the view (findings/update-order-2026-12-03.md). */
 export const FOCUS_DELAY = 2;
-/** The player start labelled "Firing Range" (map export, actors.jsonl). */
-export const FIRING_RANGE_START = vec(-39200, -33800, 6792);
 /** The lane's target dummies (SDummySpawner roots): 350 m (302 m along the
  * lane, 37 m left of it) and 500 m. The 1000 m spawner (-39211, 66529) is
  * left out: in every take the range readout follows the 500 m dummy (501 m
@@ -161,14 +159,13 @@ export function replay(
   take: ExactTake,
   options: ReplayOptions = {}
 ): ReplayResult {
-  const map = MAPS.find((m) => m.id === 'FiringRange')!;
-  const { world } = loadMap(map);
+  const { world, spawn, yaw } = firingRangeStart();
   const s = driveSession({
     world,
     chassisId: 'BP_Module_Tyr_Chassis.0',
     torsoId: 'BP_Module_Pursuer_Torso.0',
-    spawn: FIRING_RANGE_START,
-    spawnYaw: 90,
+    spawn,
+    spawnYaw: yaw,
     mapId: 'FiringRange',
     cameraRig: 'side',
   });

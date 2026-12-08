@@ -13,8 +13,9 @@ import { parseCollisionFile } from '../../../src/scripts/movement/data/collision
 import { startPoint } from '../../../src/scripts/movement/start_point';
 import { ROBOT_CAPSULE } from '../../../src/scripts/movement/rules/tuned_movement';
 import type { Vec3 } from '../../../src/scripts/movement/math/vec';
+import { vec } from '../../../src/scripts/movement/math/vec';
 import { spawnPins } from '../../../src/scripts/map_viewer/pins';
-import type { MapPins } from '../../../src/types/map';
+import type { MapPins, Pin } from '../../../src/types/map';
 import { DATA } from './drive_session';
 
 export interface MapEntry {
@@ -41,6 +42,8 @@ export interface LoadedMap {
   world: ExactCollisionWorld;
   /** The mode loaded (the viewer's default: the map's first). */
   mode: string | null;
+  /** The mode's spawn pins, in drive mode's order (`spawn=1` is the first). */
+  spawns: Pin[];
   /** One start per spawn pin; the stand-in alone when there are none. */
   starts: MapStart[];
 }
@@ -65,5 +68,32 @@ export function loadMap(map: MapEntry, mode?: string | null): LoadedMap {
           yaw: pin.yaw,
         }))
       : [{ ...startPoint(world, null, pins.playable_box, half), yaw: 0 }];
-  return { world, mode: chosen, starts };
+  return { world, mode: chosen, spawns, starts };
+}
+
+/** The spawn the Firing Range recordings start from (2026-11-29 on): the
+ * player start labelled "Firing Range", in front of the lane's 0 m mark,
+ * facing east on the map. */
+export const FIRING_RANGE_LABEL = 'Firing Range';
+
+export interface FiringRangeStart {
+  world: ExactCollisionWorld;
+  /** The pin's position (UE cm) and yaw (degrees). */
+  spawn: Vec3;
+  yaw: number;
+}
+
+/** The Firing Range's collision and drive mode's `spawn=1`, from the data
+ * (Maps/FiringRange.json); throws unless spawn 1 is the "Firing Range"
+ * start. */
+export function firingRangeStart(): FiringRangeStart {
+  const map = MAPS.find((m) => m.id === 'FiringRange');
+  if (!map) throw new Error('no FiringRange in Objects/Map.json');
+  const { world, spawns } = loadMap(map);
+  const start = spawns[0];
+  if (start?.label?.en !== FIRING_RANGE_LABEL)
+    throw new Error(
+      `FiringRange spawn 1 is ${start?.label?.en ?? 'missing'}, not the "${FIRING_RANGE_LABEL}" start the recordings begin at`
+    );
+  return { world, spawn: vec(...start.position), yaw: start.yaw };
 }
