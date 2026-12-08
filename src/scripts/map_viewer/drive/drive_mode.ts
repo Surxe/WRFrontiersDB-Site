@@ -4,8 +4,10 @@
  * capsule blocks on) into the exact collision world, then each frame steps
  * the movement session (src/scripts/movement/) with keyboard and mouse
  * input and draws its output: a capsule wireframe, a follow camera and a
- * debug overlay. This is the only place the viewer and the simulation
- * meet; the simulation knows nothing of three.js or the page.
+ * debug overlay, and the chassis model (with its hitboxes behind a toggle)
+ * posed as the game poses the visible mesh. This is the only place the
+ * viewer and the simulation meet; the simulation knows nothing of three.js
+ * or the page.
  *
  * Collision is the parts a match of the shown mode loads: `base`, the
  * mode's sublevels and one lighting variant (`lighting=`, default the
@@ -21,6 +23,11 @@ import { COLLISION_KNOWN_GAPS } from '../../movement/collision/known_gaps';
 import { ENGINE_KNOWN_GAPS } from '../../movement/engine/known_gaps';
 import { RULES_KNOWN_GAPS } from '../../movement/rules/tuned_movement';
 import { ABILITY_KNOWN_GAPS } from '../../movement/rules/abilities/known_gaps';
+import { MESH_POSE_KNOWN_GAPS } from '../../movement/rules/mesh_pose/mesh_pose';
+import { chassisAnimSettings } from '../../movement/data/chassis_anim';
+import { pelvisPivot } from '../../movement/data/model_pivot';
+import type { MeshPoseSetup } from '../../movement/rules/robot_character';
+import type { ModuleModel } from '../../../types/model';
 import { startPoint } from '../../movement/start_point';
 import {
   parseCharacterMovement,
@@ -28,7 +35,7 @@ import {
 } from '../../movement/data/character';
 import { parseMapPhysics } from '../../movement/data/map_physics';
 import { worldSetup } from '../../movement/world_setup';
-import { vec, size2D, type Vec3 } from '../../movement/math/vec';
+import { vec, size2D, sub, type Vec3 } from '../../movement/math/vec';
 import type { InputState } from '../../movement/input/input_state';
 import {
   warnUnestablished,
@@ -39,6 +46,7 @@ import { placeFollowCamera } from './follow_camera';
 import { KeyboardMouseInput } from './keyboard_mouse';
 import { PROTOTYPE_CHASSIS, optionValues, type DriveOptions } from './options';
 import { DriveOverlay } from './overlay';
+import { RobotModel } from './robot_model';
 import { RollingStats, summarize, type Summary } from './stats';
 
 export interface DriveContext {
@@ -136,6 +144,9 @@ export class DriveMode {
   private session: MovementSession | null = null;
   private readonly overlay: DriveOverlay;
   private readonly capsuleMesh: CapsuleMesh;
+  /** The chassis model on the capsule (null until loaded, or without a
+   * model). */
+  private robotModel: RobotModel | null = null;
   private readonly input: KeyboardMouseInput;
   private readonly stats = new RollingStats();
   private build: BuildInfo | null = null;
@@ -159,6 +170,8 @@ export class DriveMode {
       onTier: (index) => this.session?.setTierOverride(index),
       onRespawn: () => this.session?.respawn(),
       onToggleDetails: () => this.overlay.toggleDetails(),
+      onToggleHitboxes: () =>
+        this.robotModel?.setHitboxes(!this.robotModel.hitboxesShown),
     });
     this.input.lookAt(start.spawn?.yaw ?? 0);
     window.__wrfDrive = {
@@ -192,6 +205,9 @@ export class DriveMode {
     this.overlay.showStatus('Loading movement data and collision...');
     const table = (name: string): Promise<Record<string, unknown>> =>
       fetchJson<Record<string, unknown>>(`${dataRoot}/Objects/${name}.json`);
+    // The chassis whose movement, model and hitboxes are shown (one id, so
+    // a chassis choice only has to pass another).
+    const chassisId = PROTOTYPE_CHASSIS;
     const [
       movementTypes,
       characterModules,
@@ -199,6 +215,7 @@ export class DriveMode {
       characters,
       abilities,
       collisionBytes,
+      model,
     ] = await Promise.all([
       table('MovementType'),
       table('CharacterModule'),
@@ -206,6 +223,12 @@ export class DriveMode {
       table('Character'),
       table('Ability'),
       fetchBytes(`${dataRoot}/${collisionFile}`),
+      fetchJson<ModuleModel>(`${dataRoot}/Models/${chassisId}.json`).catch(
+        (err: unknown) => {
+          console.warn(`[movement] ${chassisId} model:`, err);
+          return null;
+        }
+      ),
     ]);
     if (this.disposed) return;
     const engine = worldSetup(
@@ -270,7 +293,7 @@ export class DriveMode {
       modules,
       abilities,
       fuel: parseFuelResource(characters),
-      chassisId: PROTOTYPE_CHASSIS,
+      chassisId,
       level: options.level,
       tierOverride: options.tierOverride,
       capsule: options.capsule,
@@ -283,6 +306,7 @@ export class DriveMode {
         ...engine.values,
         ...this.collisionValues,
       ],
+      meshPose: this.meshPoseSetup(chassisId, model),
     });
     warnUnestablished(this.session.values(), this.session.unapplied());
     console.warn(
@@ -293,10 +317,37 @@ export class DriveMode {
         '\n[movement] engine known gaps:\n' +
         ENGINE_KNOWN_GAPS.map((gap) => `  ${gap}`).join('\n') +
         '\n[movement] collision known gaps:\n' +
-        COLLISION_KNOWN_GAPS.map((gap) => `  ${gap}`).join('\n')
+        COLLISION_KNOWN_GAPS.map((gap) => `  ${gap}`).join('\n') +
+        '\n[movement] robot model known gaps:\n' +
+        MESH_POSE_KNOWN_GAPS.map((gap) => `  ${gap}`).join('\n')
     );
+    if (model && this.session.robot.meshPose) {
+      this.robotModel = new RobotModel(model, options.hitboxes);
+      this.ctx.scene.add(this.robotModel.group);
+    }
     this.capsuleMesh.group.visible = true;
     this.lastFrame = null;
+  }
+
+  /** The mesh pose's inputs: the chassis animation values (a labelled
+   * stand-in) and the model's `Pelvis` pivot. Null (no model drawn) when
+   * the model did not load or the chassis has no values. */
+  private meshPoseSetup(
+    chassisId: string,
+    model: ModuleModel | null
+  ): MeshPoseSetup | null {
+    if (!model) return null;
+    const pivot = pelvisPivot(model.bones);
+    if (!pivot) {
+      console.warn(`[movement] ${chassisId}: the model has no Pelvis bone`);
+      return null;
+    }
+    try {
+      return { settings: chassisAnimSettings(chassisId), pivot };
+    } catch (err) {
+      console.warn('[movement]', err);
+      return null;
+    }
   }
 
   /** Where the capsule's centre starts (movement/start_point.ts); the
@@ -353,6 +404,9 @@ export class DriveMode {
     const center = session.renderLocation(result.alpha);
     const floor = m.currentFloor;
     const foot = vec(center.x, center.y, center.z - m.capsule.halfHeight);
+    const pose = session.robot.meshPose?.pose;
+    if (pose && this.robotModel)
+      this.robotModel.update(pose, sub(center, m.location));
     this.capsuleMesh.update(
       center,
       m.isFalling(),
@@ -437,6 +491,8 @@ export class DriveMode {
     this.input.dispose();
     this.overlay.dispose();
     this.capsuleMesh.dispose();
+    this.robotModel?.dispose();
+    this.robotModel = null;
     this.session = null;
     delete window.__wrfDrive;
   }

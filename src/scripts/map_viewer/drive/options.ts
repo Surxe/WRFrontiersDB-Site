@@ -13,6 +13,8 @@
  *   lighting  the lighting variant part whose collision to load (e.g.
  *             CrashSite_Sunset_Light). The game picks one per match; the
  *             default is the heaviest weight.
+ *   hitboxes  1 draws the robot's hitboxes (its damage surfaces, not what
+ *             stops it) from the start; key B toggles them live.
  *
  * Without the last three, every value is the game's as far as the
  * reverse-engineering findings and the exported data establish it (the
@@ -33,6 +35,8 @@ export interface DriveOptions {
   capsule: Capsule;
   /** Lighting variant part id; null for the heaviest weight. */
   lighting: string | null;
+  /** Draw the robot's hitboxes from the start. */
+  hitboxes: boolean;
 }
 
 export function isDriveRequested(params: URLSearchParams): boolean {
@@ -64,6 +68,7 @@ export function readDriveOptions(params: URLSearchParams): DriveOptions {
     hz: positiveNumber(params.get('hz')),
     capsule,
     lighting: params.get('lighting') || null,
+    hitboxes: params.get('hitboxes') === '1',
   };
 }
 
