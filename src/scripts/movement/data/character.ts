@@ -118,3 +118,22 @@ export function parseFuelResource(
   }
   return out as unknown as FuelResourceDefaults;
 }
+
+/**
+ * `BP_Character`'s `SpawnDuration` (`spawn_duration`; C++ 2.0): how long a
+ * new robot's move input, rotation and abilities stay blocked after it
+ * spawns (`ASCharacter::BeginPlay` `0x14557dc60`, the end-of-spawn timer
+ * `0x145587b60`; findings/static-gaps.md section 8). Fails loudly when
+ * absent.
+ */
+export function parseSpawnDuration(
+  characters: Readonly<Record<string, unknown>>,
+  id = DEFAULT_PAWN_ID
+): number {
+  const pawn = characters[id] as { spawn_duration?: unknown } | undefined;
+  if (!pawn) throw new Error(`Character.json has no ${id}`);
+  const v = pawn.spawn_duration;
+  if (typeof v !== 'number' || !Number.isFinite(v))
+    throw new Error(`Character.json ${id}: no numeric spawn_duration`);
+  return v;
+}

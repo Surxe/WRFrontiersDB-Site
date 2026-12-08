@@ -75,9 +75,8 @@ export const UNAPPLIED: readonly UnappliedField[] = [
 export const RULES_KNOWN_GAPS: readonly string[] = [
   'Wall-hit slowdown: measured for Loki at top speed (firing range W1, 0.5 to 55 degrees from the normal: hit and recovery within 2 km/h, tests/movement/wall_recordings.ts); other chassis follow the exported curves unmeasured. W2 (the snap to face the slide) is confirmed by eye only.',
   "Wall-hit slowdown on vertical walls: UE often takes StepUp's path where the port slides (engine gap, parallel contacts, D23/D25); the slowdown still applies (the foot ends within 1 cm) but its direction follows the port's slide.",
-  "CalcVelocity's integrate limit is ported as the finding writes it (|V| > MaxInputSpeed); stock uses IsExceedingMaxSpeed's 1 % tolerance there. Not re-read.",
-  "GetMaxSpeed's slope bonus is also gated on `FUN_1455956a0` returning false (unread); the port takes it as false.",
-  "Turning (DesiredYaw's 110-degree backpedal limit, the forced turn above min(0.9 MaxSpeed, 1700) cm/s backwards, the 180 deg/s steering limit, the per-world-axis friction weight) is ported from the code and unmeasured: firing-range Y1 to Y3, and Y5 to say which rotation mechanic shapes movement in game (findings/robot-rotation-collision.md section 5).",
+  'Turning, ported from the code: measured for Loki at top speed (firing range Y1: the backpedal and its forced turn at 61 km/h; Y2: a 90-degree snap along a world axis bottoms at 66 to 71 km/h against 67.5; tests/movement/rules/firing_range.ts). The per-world-axis friction weight (Y3) is supported by two diagonal turns, not proven (their turn angles are unmeasured); turns at walking speed are unmeasured.',
+  'Scope of the measurements: the firing range (and one Bastion take, G1b) with Loki, Siren, Artemis and Tyr; whether any rule is map- or mode-specific, and how a live match differs, is unmeasured (todo t-0238).',
   "Stat channels (MaxSpeed, MaxAcceleration, RotationRateYaw, Friction) pass values through unchanged apart from the dash's MaxSpeedModifier: no buffs in the MVP (findings step 2).",
   "Capsule rotation is kept as a yaw in doubles; UE stores the component's quaternion (rotator round trip, SCENECOMPONENT_QUAT_TOLERANCE): differences below 1e-6 degrees.",
 ];
@@ -112,6 +111,9 @@ export class TunedCharacterMovement extends CharacterMovementComponent {
   readonly airControlBlockers = new Blockers();
   readonly walkingModeBlockers = new Blockers();
   readonly movementInputBlockers = new Blockers();
+  /** `IsMoveInputIgnored` (`0x1455956e0`): true during the spawn lock
+   * (robot_character.ts); WRF's GetMaxSpeed is then 0. */
+  moveInputIgnored = false;
   /** `MaxSpeedChannel`'s modifiers by holder (`CMC+0x1cb8`): the dash's
    * `MaxSpeedModifier` (Add) while its action runs (findings step 6). */
   readonly maxSpeedModifiers = new Map<string, number>();
@@ -231,8 +233,8 @@ export class TunedCharacterMovement extends CharacterMovementComponent {
   // ---- Getters (steps 2 to 4) ----
 
   /** `MaxSpeedChannel` (`Channel::Apply` `0x1453ede60`): each modifier in
-   * turn. Add is taken to add its value (D2, unconfirmed: the channel's
-   * operators are unread; firing range D2). */
+   * turn. Add adds its value: measured (firing range D2, Loki's W dash
+   * peaks at 200 to 201 km/h from top speed); the operator code is unread. */
   applyMaxSpeedChannel(value: number): number {
     let v = f32(value);
     for (const add of this.maxSpeedModifiers.values()) v = f32(v + f32(add));
@@ -241,8 +243,10 @@ export class TunedCharacterMovement extends CharacterMovementComponent {
 
   /** WRF GetMaxSpeed (`0x145591a80`): MaxSpeedChannel of the chassis
    * MaxSpeed on the ground plus the downhill bonus, MaxSpeedChannel of
-   * MaxFallingSpeed in the air, times the desired-yaw factor (+0xf88). */
+   * MaxFallingSpeed in the air, times the desired-yaw factor (+0xf88); 0
+   * while move input is ignored (findings step 1). */
   override getMaxSpeed(): number {
+    if (this.moveInputIgnored) return 0;
     const p = this.properties;
     let base: number;
     if (this.movementMode === 'walking') {

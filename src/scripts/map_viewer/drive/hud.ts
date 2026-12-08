@@ -4,9 +4,10 @@
  * English only, like the overlay. Styled from maps.astro
  * (`#map-canvas .drive-hud`).
  *
- * Speed is shown in km/h and cm/s: which unit the game's HUD uses is
- * unconfirmed (firing-range K2, 11-mvp-readiness.md section 3), and it is
- * listed with the known gaps.
+ * Speed is shown in km/h, a whole number, as the game's chassis readout
+ * shows it (firing range K2, findings/firing-range-2026-11-29.md), with
+ * cm/s beside it. The game's readout is a 0.1 s sample-and-hold; this one
+ * refreshes every frame.
  */
 
 /** cm/s to km/h. */

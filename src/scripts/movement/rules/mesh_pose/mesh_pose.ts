@@ -38,6 +38,7 @@ import type { ValueProvenance } from '../../placeholders';
 import type { TunedCharacterMovement } from '../tuned_movement';
 import { MeshRotation } from './mesh_rotation';
 import { PelvisSway } from './pelvis_sway';
+import { LandingSweep } from './landing';
 import { JumpReaction, type RigidTransform } from './reaction';
 import {
   AIR_LIMIT,
@@ -114,6 +115,9 @@ export class MeshPose {
   readonly rotation = new MeshRotation();
   readonly sway: PelvisSway;
   readonly reaction = new JumpReaction();
+  /** The `MeshLandingResponse` sweep and the landing back-pitch
+   * (landing.ts). */
+  readonly landing = new LandingSweep();
   /** The mesh's rotation relative to the capsule (set by step 3). */
   private relativeRotation: Quat = IDENTITY_QUAT;
   private tilt: Tilt = ZERO_TILT;
@@ -141,8 +145,11 @@ export class MeshPose {
     return quatMul(this.movement.componentRotation, this.relativeRotation);
   }
 
-  /** Step 1, before movement. */
+  /** Step 1, before movement; the landing sweep's result from the last
+   * update arrives first (stock UWorld::Tick runs the async-trace
+   * delegates at the start of a frame). */
   beforeMovement(dt: number): void {
+    this.landing.deliver();
     const unreacted = quatMul(
       this.meshWorld(),
       quatInverse(this.rotation.prevReaction)
@@ -164,6 +171,17 @@ export class MeshPose {
     const m = this.movement;
     const walking = m.isMovingOnGround();
     const falling = m.isFalling();
+    // Air step 1 (0x1455a8d80); on the ground 0x1455a0680 clears it.
+    if (falling)
+      this.landing.start({
+        collision: m.collision,
+        capsule: m.capsule,
+        location: m.location,
+        velocity: m.velocity,
+        rotation: m.componentRotation,
+        walkableFloorZ: m.params.walkableFloorZ,
+      });
+    else this.landing.reset();
     this.tilt = this.tiltTarget(walking, falling);
     const { x: stiffness, y: damping } =
       m.properties.meshRotationStiffnessDamping;
@@ -212,6 +230,7 @@ export class MeshPose {
     this.rotation.clear();
     this.sway.reset();
     this.reaction.clear();
+    this.landing.reset();
     this.relativeRotation = IDENTITY_QUAT;
     this.tilt = ZERO_TILT;
     this.transform = this.placed();
@@ -259,6 +278,8 @@ export class MeshPose {
         maxAcceleration: m.getMaxAcceleration(),
       })
     );
+    // Air step 3: the landing back-pitch (0x145583ed0), then the limits.
+    tilt = this.landing.backPitch(tilt, m.velocity);
     return clampTilt(tilt, AIR_LIMIT);
   }
 
@@ -310,7 +331,7 @@ export class MeshPose {
         name: 'Model tilt target',
         value: `pitch ${r.tilt.pitch.toFixed(1)}, roll ${r.tilt.roll.toFixed(1)} (limits ${m.isFalling() ? `${AIR_LIMIT.pitch} / ${AIR_LIMIT.roll} air` : `${GROUND_LIMIT.pitch} / ${GROUND_LIMIT.roll} ground`})`,
         source: 'finding',
-        note: 'lean from the pelvis-sway offset about the Pelvis bone (0x145585a30); in the air plus the air lean and vertical pitch (0x145584990); SMeshMovementResponseSettings C++ defaults',
+        note: 'lean from the pelvis-sway offset about the Pelvis bone (0x145585a30); in the air plus the air lean and vertical pitch (0x145584990) and the landing back-pitch toward 10 degrees near a walkable landing (0x145583ed0, the MeshLandingResponse sweep 0x1455a8d80); SMeshMovementResponseSettings C++ defaults',
       },
       {
         name: 'Pelvis sway',
@@ -349,10 +370,10 @@ export class MeshPose {
 /** The mesh pose's known gaps, for the H list. */
 export const MESH_POSE_KNOWN_GAPS: readonly string[] = [
   'No leg animation: the model is the reference pose, so with the pelvis sway (ported exactly) the feet are not planted: up to about 0.5 m below the floor accelerating, 1 m stopping, 2 to 3 m walking up or down a 20-degree slope (findings/mesh-spring-damper.md part 6). The pelvis and everything on it are where the game puts them.',
-  'Landing back-pitch (0x145583ed0) not ported: it needs the asynchronous MeshLandingResponse sweep (0x1455a8d80), whose shape and length the findings do not give; in the air the tilt is the sway lean, the air lean and the vertical pitch only.',
+  "Landing sweep (0x1455a8d80): run at once on the static world and applied at the next update, as the game's async trace is; the reset 0x1455a924e is taken to clear the hit, the misses and the distance, and the ground's clear (0x1455a0680) to run every update on the ground (findings/static-gaps.md section 10).",
   'Chassis animation values (pelvis springs, step length, drag clamp, fly blend time, surface curves, jump settings) are a data stand-in from a probe export of the chassis ABP_* Blueprints until the Exporter and Parser carry them (06-open-items.md, Chores).',
   "Module attach: the chassis Pelvis component is taken to sit at the robot mesh's origin (every chassis's data says so); the runtime attach call is unread (part 6 Unknowns).",
   'Only the chassis is drawn: the torso aims at the camera on its own (unread), so torso, shoulders and weapons are not shown.',
-  'Sway springs lead a moving target: the stock FloatSpringInterp with target velocity amount 1, as findings part 5 specifies it, settles about one frame of travel ahead of a target at constant speed (14.86 cm at 1000 cm/s and 60 fps), so the pelvis rides about v x dt back at speed and the offset depends on the frame rate; firing-range Y4 would show whether the game does the same.',
+  'Firing range Y4, by eye: after a 180-degree camera flick with W held the legs come round 2.5 to 3.0 s in; the simulated mesh is within 20 degrees of the capsule at 2.9 s and within 3 at 3.4 s (no frame-exact reading of the legs). The accelerating and stopping pitch, the pelvis offset and the 20-degree slope walk are unmeasured (findings/firing-range-2026-11-29.md, Y4).',
   "Mesh arithmetic: the quaternion and float springs follow UE's declared float and double types but are not checked bit for bit against UE (display only).",
 ];

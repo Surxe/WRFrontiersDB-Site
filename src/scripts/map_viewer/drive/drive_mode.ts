@@ -41,6 +41,7 @@ import { startPoint } from '../../movement/start_point';
 import {
   parseCharacterMovement,
   parseFuelResource,
+  parseSpawnDuration,
 } from '../../movement/data/character';
 import { parseCameraSpring } from '../../movement/data/camera_spring';
 import { parseMapPhysics } from '../../movement/data/map_physics';
@@ -406,6 +407,7 @@ export class DriveMode {
       stepSeconds: options.hz === null ? null : 1 / options.hz,
       spawn,
       spawnYaw: this.spawnYaw(this.spawnIndex),
+      spawnDuration: parseSpawnDuration(characters),
       params: engine.params,
       killZ: engine.killZ,
       values: [
@@ -414,9 +416,10 @@ export class DriveMode {
         ...this.collisionValues,
         {
           name: 'HUD speed',
-          value: 'horizontal speed, km/h and cm/s',
-          source: 'assumed',
-          note: "which unit the game's HUD shows, and whether it counts vertical speed, is firing-range K2",
+          value:
+            '3D speed, km/h (whole number), with cm/s; refreshed every frame',
+          source: 'finding',
+          note: "the game's chassis readout: km/h, a whole number, the 3D speed (a standing jump reads 0 to 53 km/h), (firing range K2, findings/firing-range-2026-11-29.md). The game's readout holds a sample for 0.1 s (findings/techs-linux-2026-12-04.md section 6); this HUD does not, and cm/s is the simulator's extra",
         },
       ],
       meshPose: this.meshPoseSetup(chassisId, model),
@@ -453,9 +456,9 @@ export class DriveMode {
       },
       {
         name: 'Spawn facing',
-        value: "the spawn pin's yaw",
-        source: 'assumed',
-        note: "the robot and the camera face the pin's yaw, as stock AGameModeBase spawns a pawn at its start's yaw; WRF's spawn path is unread",
+        value: "the spawn pin's yaw, pitch and roll 0",
+        source: 'data',
+        note: "the robot and the camera (control rotation) face the pin's yaw only: SGameMode's RestartPlayerAtPlayerStart (0x1455e2c90) keeps the yaw of the start's SSpawnComponent rotation (0x145321c50: a per-team DirectionOfTeamSpawns entry, else the start's own yaw; findings/static-gaps.md section 8). No level's team directions are exported",
       },
     ];
   }

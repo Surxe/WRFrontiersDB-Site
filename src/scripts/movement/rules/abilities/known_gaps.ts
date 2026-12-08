@@ -10,23 +10,31 @@
  * blocked), the initial state set without its entry (`0x1452fe4e0`), the
  * ability order (the dash before the Jump Jet) and regeneration before the
  * ability ticks.
+ *
+ * Closed by research part 7 (findings/static-gaps.md, 2026-12-07), as the
+ * Site already modelled them: the ability inputs (section 6: Enhanced
+ * Input's Started sets the activation flag +0x290 through 0x1455786e0 and
+ * 0x1452cea20, Completed clears it through 0x145589ea0 and 0x1452dc2a0; the
+ * dash's Inactive entry 0x1452f3a70 clears it, the Jump Jet's 0x14532c3c0
+ * does not, so held Space re-arms the jet and a held Shift dashes once, a
+ * press during the cooldown dashing when it ends if Shift is still held)
+ * and the dash's alive check (section 7: 0x145595380 asks the
+ * HealthComponent whether a health pool is depleted, 0x145613720; a living
+ * robot passes, and the MVP models no damage).
  */
 export const ABILITY_KNOWN_GAPS: readonly string[] = [
   "Gravity scale: a new robot starts at BP_Character's 1.2 and keeps it while its first Jump is powered; the Jump or Fly exit writes 1.0, which stays (measured, firing range G1 and G1b and Bastion, findings/gravity-scale-2026-12-01.md: first tap jump 3.23 s, later ones 3.68 to 3.73 s). The exit comes one update after the thrust ends (code), too short for the recordings to show.",
   "Fuel maximum: the chassis FuelCapacity at its level is measured (firing range F1, D29: Loki 17, Artemis 27, Siren 30 at level 13), but the native code that writes it into the fuel resource's MaxValue (from SModuleChassis::GetFuelCapacity) is unread; step 5's static search missed it. Whether anything else feeds that writer (gear, talents) is unknown.",
   'Fuel regeneration 0.8/s is the Blueprint default; the refill time (F2) confirms it. Talents, power-ups and fuel module stats (RegenPerSecondChannel, Overfill, the UsageFuelCost stat channel at ASCharacter+0xa58) are not modelled: the channels pass values through.',
-  "The jump input: held Space sets the ability's activation-held flag (+0x290) while down; the ability input binding that sets and clears it in game was not traced.",
   "Thrust arithmetic: float fields are rounded to float32, the products and the vertical speed are in doubles; the binary's precision there was not read (sub-0.01 cm/s effects).",
-  "WRF's ApplyAccumulatedForces override (0x14557ae90): it reports the pending force to another component (no movement effect) and, when a flag (+0x1f1c) is set, caps horizontal speed at +0x1f18. Who sets the flag is unread; taken as unset.",
-  "Robot spawn: a respawn is a new robot (full fuel, BP_Character's gravity scale, Jump Jet and dash inactive with no cooldown); the game's own respawn path was not read. Robots spawn at the pin and fall once the player takes control, from about 100 m on EM2's base spawns (Ethan, 2026-11-28); the simulator drops them with ordinary falling movement, and whether the game's drop adds anything (an input lock, another gravity scale, a landing effect) is unread.",
-  "Dash top speed: the first action's MaxSpeedModifier (Add 3000 for most chassis, 2500 for Alpha and Matriarch) is taken to add to MaxSpeedChannel's value, on the ground and in the air; the channel's operators are unread (firing range D2: HUD speed through a W dash from standstill and from top speed).",
-  "Dash direction: ported from the decompile (player path: aim flattened on the ground, pitched in the air, turned by the input's yaw in the aim's frame, z clamped to [-|aim2D . base2D|, 0]); the end-to-end result is unmeasured (firing range D1: W, A, S, D and none, looking level, up and down, on the ground and in the air).",
+  "WRF's ApplyAccumulatedForces override (0x14557ae90) caps horizontal speed when its TOptional<float> (+0x1f18/+0x1f1c) is set: only the Pneumatic Vault's active state sets it (0x14532c5a0; four-legged chassis, not modelled), so it is unset here (findings/static-gaps.md section 4).",
+  "Robot spawn (findings/static-gaps.md section 8): a respawn is a new robot (full fuel, BP_Character's gravity scale, abilities inactive), facing the start's yaw, then locked for SpawnDuration (3 s: no move input, no abilities, the capsule falls), as ported. Not modelled: the game spawns at a random navigable point within the start's spawn sphere (SSpawnComponent SphereRadius, not exported; which navigation query, unread), then moves it through SafeTeleportTrace (unread); a 100 m-high start like EM2's most likely fails the navmesh projection and stays at the pin (hypothesis), as the simulator does. Unread: what CharacterBlockers and RotationBlockers stop (the camera keeps turning here), the +0xbd8 byte that skips the lock, the SSpawnPointBase branch, a level's DirectionOfTeamSpawns (not exported: the pin's yaw is used), and the timer's frame within the world tick (the lock ends with the first update 3 s after the spawn).",
+  "Dash top speed: the first action's MaxSpeedModifier (Add 3000 for most chassis, 2500 for Alpha and Matriarch) adds to MaxSpeedChannel's value: measured for Loki (firing range D2: from top speed the W dash peaks at 200 to 201 km/h, 116 + 3000 cm/s plus the push; tests/movement/rules/firing_range.ts); the channel's operator code is unread and other chassis are unmeasured.",
+  "Dash direction: ported from the decompile (player path: aim flattened on the ground, pitched in the air, turned by the input's yaw in the aim's frame, z clamped to [-|aim2D . base2D|, 0]). Measured: on the ground W forward, D sideways, S backward, the camera's pitch without effect; in the air never upward (firing range D1); downward air dashes land within 5 frames (D1b, tests/movement/camera_aim.ts). Not recorded: A, and the 45-degree-down ground case.",
   "Dash aim: the dash aims at AimTarget, the crosshair's traced hit point (camera/aim_trace.ts); what the trace and the camera do not establish is in the Camera group.",
-  "Dash input: a Left Shift press sets the ability's activation flag (+0x290) and a release clears it; Inactive's entry clears it too (code), so holding Shift dashes once, and a press during the cooldown dashes when it ends. The game's input binding that sets the flag was not traced (firing range: hold Shift through the cooldown).",
   "Dash wait time: an action's wait for MinSpeedToStartAction survives the dash when the action never starts (code, findings/step-6-dash.md), so a ground dash lengthens the next air dash's push. The surf recording fits only with such an earlier dash, which is before the recording (findings/wave-dash-2026-12-02.md): inferred, not seen.",
   "Wave dash and surf dash (Tyr, findings/wave-dash-2026-12-02.md): most peaks of the first five dashes are within 9 km/h of four recordings (wave 1's second 13), when the dash aims at a focused enemy's distance and the focus trails the view by 2 frames. That delay is the game's tick order (findings/update-order-2026-12-03.md); landings of two late dashes lie within one frame of view.",
   "Dash cooldown: the simulator uses the HUD's 1.2 s (72 frames on Loki and Tyr, the same with the pilot talent Gearhead on and off), not the data's 1.5 s. What makes it 1.2 s in game is unknown (perhaps server code); the client code read uses the data value.",
-  "Dash activation's alive check (ASCharacter+0x690, 0x145595380) is taken as passing; when it fails the game skips DoActivate, the duration and the cooldown.",
   "Dash rotation arithmetic: sin and cos are correctly rounded and the 4x4 inverse is UE's FMath::MatrixInverse; the game's Windows CRT sincos may differ in the last bit (sub-1e-12 effects on the direction).",
   'Networking: the dash runs as on the owning client and the server alike (both take the authority/autonomous paths); server corrections are not modelled.',
 ];

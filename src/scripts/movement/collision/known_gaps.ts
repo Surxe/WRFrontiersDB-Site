@@ -11,7 +11,7 @@ export const COLLISION_KNOWN_GAPS: readonly string[] = [
   "Line traces and overlap tests (floor line checks, ResolvePenetration's encroachment test) stay on the exact float64 layer: the UE traces run 636 line traces and 173 overlap tests, all replayed bit for bit, so no difference is shown; an overlap test within float32 noise of touching (far from the origin) could still answer differently from Chaos's GJK.",
   "Sphere colliders: the export carries no body rotation for them, so Chaos's sweep is set up with an identity particle rotation (exact for sphere components; a sphere element offset in a rotated body would differ in the last float bits).",
   'The float32 rotation Chaos holds for a map component (FRotation3f) is taken to be the exported rotation rounded to float.',
-  "Fused multiply-add: the float32 Chaos port does separate multiplies and adds, like the Linux editor build its oracle comes from (no FMA); whether the game's Windows build (/fp:fast, AVX2 code present) fuses them in GJKRaycast2ImplSimd is unread (findings/chaos-contact-point.md item 8).",
+  "Scalar set-up before Chaos's sweep: the game's GJKRaycast2ImplSimd (0x141b558a0) and its supports fuse nothing (plain SSE, as ported; findings/static-gaps.md section 1), but whether MSVC's /fp:fast reassociates the scalar double set-up in front of it is unread; the UE reference traces stay the gate (D10).",
   'Moving platforms (SMovingPlatform) stay at their exported start position (D20).',
   'Destructible geometry is loaded intact (the start of a match).',
   'Lighting variant: the game picks one per match (a launch option); drive mode defaults to the heaviest weight (lighting= picks another).',

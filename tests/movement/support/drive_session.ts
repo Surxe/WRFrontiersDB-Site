@@ -43,6 +43,9 @@ export interface DriveSessionOptions {
   cameraRig?: 'side' | 'central';
   /** The Repulsor's level; default its highest, false: not fitted. */
   repulsorLevel?: number | false;
+  /** The spawn lock, s (drive mode passes BP_Character's SpawnDuration);
+   * default none: the replays model robots that spawned long before. */
+  spawnDuration?: number | null;
 }
 
 export function driveSession(options: DriveSessionOptions): MovementSession {
@@ -76,6 +79,7 @@ export function driveSession(options: DriveSessionOptions): MovementSession {
     cameraSpring: parseCameraSpring(characters),
     chassisId: options.chassisId,
     level: options.level ?? null,
+    spawnDuration: options.spawnDuration ?? null,
     tierOverride: null,
     capsule: { ...ROBOT_CAPSULE },
     stepSeconds: null,

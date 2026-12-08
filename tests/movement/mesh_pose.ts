@@ -61,6 +61,11 @@ import {
   MESH_POSE_KNOWN_GAPS,
   meshRelativeLocation,
 } from '../../src/scripts/movement/rules/mesh_pose/mesh_pose';
+import {
+  LandingSweep,
+  smoothStep,
+} from '../../src/scripts/movement/rules/mesh_pose/landing';
+import type { CollisionWorld } from '../../src/scripts/movement/collision/world';
 import { RobotCharacter } from '../../src/scripts/movement/rules/robot_character';
 import { parseFuelResource } from '../../src/scripts/movement/data/character';
 import { parseJetpack } from '../../src/scripts/movement/data/jump_ability';
@@ -791,9 +796,109 @@ describe('the mesh pose on the rules layer (Loki)', () => {
 
   it('lists its known gaps, the unplanted feet first', () => {
     expect(MESH_POSE_KNOWN_GAPS[0]).toMatch(/feet are not planted/);
-    expect(MESH_POSE_KNOWN_GAPS.some((g) => /Landing back-pitch/.test(g))).toBe(
-      true
+    // Closed 2026-12-07 (findings/static-gaps.md sections 10 and 11).
+    expect(
+      MESH_POSE_KNOWN_GAPS.some((g) => /back-pitch.*not ported/.test(g))
+    ).toBe(false);
+    expect(MESH_POSE_KNOWN_GAPS.some((g) => /Sway springs lead/.test(g))).toBe(
+      false
     );
+  });
+
+  it('pitches back toward 10 degrees falling onto a floor (landing back-pitch), its sweep a frame late', () => {
+    const start = vec(0, 0, restingZ(0) + 2500);
+    const robot = posedRobot();
+    robot.respawn(start);
+    const pose = robot.meshPose!;
+    // Update 1 starts falling and the sweep; its hit arrives in update 2.
+    robot.update(DT, ZERO, NO_ABILITY);
+    expect(robot.movement.isFalling()).toBe(true);
+    expect(pose.landing.hit).toBe(false);
+    robot.update(DT, ZERO, NO_ABILITY);
+    expect(pose.landing.hit).toBe(true);
+    // The capsule's bottom was 2502.15 cm over the floor when it swept.
+    expect(pose.landing.distance).toBeGreaterThan(2490);
+    expect(pose.landing.distance).toBeLessThan(2502.15);
+    let last = { pitch: 0, roll: 0 };
+    let vz = 0;
+    let d = 0;
+    while (robot.movement.isFalling()) {
+      last = pose.readout().tilt;
+      vz = robot.movement.velocity.z;
+      d = pose.landing.distance;
+      robot.update(DT, ZERO, NO_ABILITY);
+    }
+    // The last airborne update: within 500 cm of the floor and falling
+    // faster than 1500 cm/s, so k = 1 and the pitch is the full 10.
+    expect(d).toBeLessThan(500);
+    expect(-vz).toBeGreaterThan(1500);
+    expect(last.pitch).toBeCloseTo(10, 9);
+    expect(last.roll).toBeCloseTo(0, 9);
+    // On the ground the sweep state clears (0x1455a0680).
+    expect(pose.landing.hit).toBe(false);
+  });
+
+  it('holds a landing hit for two misses; the third clears it', () => {
+    let answer: boolean = true;
+    const world = {
+      sweepCapsule: () =>
+        answer
+          ? {
+              time: 0.5,
+              location: vec(0, 0, 0),
+              impactPoint: vec(0, 0, -600),
+              normal: vec(0, 0, 1),
+              impactNormal: vec(0, 0, 1),
+              startPenetrating: false,
+              penetrationDepth: 0,
+            }
+          : null,
+      lineTrace: () => null,
+      overlapCapsule: () => false,
+      takeStats: () => ({ sweeps: 0, lineTraces: 0, overlaps: 0, ms: 0 }),
+    } as unknown as CollisionWorld;
+    const sweep = new LandingSweep();
+    const input = {
+      collision: world,
+      capsule: { radius: 600, halfHeight: 700 },
+      location: vec(0, 0, 0),
+      velocity: vec(0, 0, -2000),
+      rotation: [0, 0, 0, 1] as const,
+      walkableFloorZ: 0.71,
+    };
+    const step = () => {
+      sweep.deliver();
+      sweep.start(input);
+    };
+    step();
+    expect(sweep.hit).toBe(false);
+    step();
+    expect(sweep.hit).toBe(true);
+    // L = 3500 + 10, shrink 10: 0.5 x 3510 - 10.
+    expect(sweep.distance).toBeCloseTo(1745, 9);
+    answer = false;
+    step(); // the last hit arrives
+    step(); // miss 1
+    step(); // miss 2
+    expect(sweep.hit).toBe(true);
+    expect(sweep.distance).toBeCloseTo(1745, 9);
+    step(); // miss 3
+    expect(sweep.hit).toBe(false);
+    expect(sweep.distance).toBe(0);
+    // Rising resets it at once.
+    answer = true;
+    step();
+    step();
+    expect(sweep.hit).toBe(true);
+    sweep.start({ ...input, velocity: vec(0, 0, 100) });
+    expect(sweep.hit).toBe(false);
+  });
+
+  it('SmoothStep is stock FMath::SmoothStep', () => {
+    expect(smoothStep(500, 3500, 400)).toBe(0);
+    expect(smoothStep(500, 3500, 3500)).toBe(1);
+    expect(smoothStep(500, 3500, 2000)).toBeCloseTo(0.5, 12);
+    expect(smoothStep(0, 1500, 375)).toBeCloseTo(0.15625, 12);
   });
 
   it('keeps speeds sane for the readout', () => {

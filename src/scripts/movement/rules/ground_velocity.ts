@@ -11,7 +11,6 @@
 import {
   add,
   addScaled,
-  clampedToMaxSize,
   dot,
   f32,
   isZero,
@@ -201,15 +200,20 @@ export function calcVelocityGround(
       : maxSpeed;
   // 6. Emergency deceleration.
   emergencyDeceleration(c, deltaTime, inputDir);
-  // 7. Integrate.
+  // 7. Integrate (0x145582d15..0x145582ea5): squares compared, strictly
+  // (no IsExceedingMaxSpeed 1 %), MaxInputSpeed^2 a float32 product
+  // (findings/static-gaps.md section 3). Above MaxInputSpeed the speed may
+  // not grow; below, it is capped at MaxInputSpeed.
   const zeroAcceleration = isZero(c.acceleration);
   if (!zeroAcceleration) {
-    const speed = size(c.velocity);
-    const limit = speed > maxInputSpeed ? speed : maxInputSpeed;
-    c.velocity = clampedToMaxSize(
-      addScaled(c.velocity, c.acceleration, deltaTime),
-      limit
-    );
+    const maxSq = f32(maxInputSpeed * maxInputSpeed);
+    const speedSq = sizeSquared(c.velocity);
+    const next = addScaled(c.velocity, c.acceleration, deltaTime);
+    const nextSq = sizeSquared(next);
+    const limitSq = speedSq > maxSq ? speedSq : maxSq;
+    const limit = speedSq > maxSq ? Math.sqrt(speedSq) : maxInputSpeed;
+    c.velocity =
+      nextSq > limitSq ? scale(next, limit / Math.sqrt(nextSq)) : next;
   }
   // 8. Sideways friction and its compensation.
   applyFriction(c, deltaTime);

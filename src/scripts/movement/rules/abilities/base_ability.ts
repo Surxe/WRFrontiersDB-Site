@@ -51,8 +51,8 @@ export abstract class BaseAbility {
   remaining = 0;
   /** Cooldown left, s (`+0x3a4`, float). */
   cooldownRemaining = 0;
-  /** The ability is blocked (interface `+0x30` slot `+0x20`); nothing
-   * blocks one in the MVP. */
+  /** The ability is blocked (interface `+0x30` slot `+0x20`); the spawn
+   * lock blocks every ability (robot_character.ts). */
   blocked = false;
   private readonly queue: number[] = [];
 
