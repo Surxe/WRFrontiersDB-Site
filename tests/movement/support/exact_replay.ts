@@ -1,0 +1,267 @@
+/**
+ * Exact replays of firing-range takes (2026-12-04): the recorded inputs fed
+ * to the simulator one game frame at a time, on the real Firing Range, from
+ * the real spawn. What is not the recording's is listed in `ASSUMED`.
+ *
+ * Inputs per game frame (reference/techs/<take>.json, built by
+ * findings/tools/py/fr_exact_take.py):
+ * - view: the raw mouse log (Windows raw input) integrated at the measured
+ *   0.07355 deg per count, synced to the game's on-screen clock and frame
+ *   counter (fr_mouse_view.py); it matches the floor-grid view track to
+ *   0.1 deg in yaw and 0.6 deg in pitch (rms);
+ * - keys: the on-screen key overlay, read per video frame (one video frame
+ *   per game frame: the game's frame counter steps by one);
+ * - readouts (km/h) and the HUD's dash frames, per game frame, to compare.
+ *
+ * Start: the map's player start labelled "Firing Range"
+ * (BP_TeamPlayerStart at -39200, -33800, 6792, yaw 90 = east on the map, in
+ * front of the lane's 0 m mark), a new robot (gravity scale 1.2 until its
+ * first Jump ends).
+ */
+import fs from 'fs';
+import path from 'path';
+import { NO_INPUT } from '../../../src/scripts/movement/input/input_state';
+import type { CameraPlacement } from '../../../src/scripts/movement/camera/spring_arm';
+import {
+  cross,
+  dot,
+  safeNormal,
+  size,
+  sub,
+  vec,
+  type Vec3,
+} from '../../../src/scripts/movement/math/vec';
+import type { MovementSession } from '../../../src/scripts/movement/session';
+import { driveSession } from './drive_session';
+import { loadMap, MAPS } from './map_world';
+
+export interface ExactTake {
+  take: string;
+  counter0: number;
+  sync: { D: number; K: number; rms_yaw: number; rms_pitch: number };
+  /** [pitch, yaw] per game frame; yaw in fr_view_track's convention
+   * (grows to the left; UE yaw = 90 - yaw). */
+  view: [number, number][];
+  /** Overlay key runs, game frames (inclusive). */
+  keys: Record<string, [number, number][]>;
+  /** [game frame, km/h] of the speed readout. */
+  readout: [number, number][];
+  /** [game frame, m] of the crosshair range readout. */
+  range: [number, number][];
+  /** The HUD's blank dash icon, game frames. */
+  dashes: number[];
+}
+
+export const loadExactTake = (name: string): ExactTake =>
+  JSON.parse(
+    fs.readFileSync(
+      path.join(__dirname, '..', 'reference', 'techs', `${name}.json`),
+      'utf-8'
+    )
+  ) as ExactTake;
+
+/** The overlay lights about 2 frames before the game reacts
+ * (findings/wave-dash-2026-12-02.md). */
+export const KEY_LAG = 2;
+/**
+ * The HUD's speed readout is a sample-and-hold: it refreshes every 6 game
+ * frames (0.1 s) and shows the speed of the refresh frame itself (within a
+ * frame, against the simulator with KEY_LAG), so between refreshes it is 0 to
+ * 5 frames stale (2.5 on average). Read on every frame of WAVENT-2 to -4's
+ * openings (findings/techs-linux-2026-12-04.md section 6). Compare a reading
+ * at frame f with the simulated speeds over f-5..f, never with f alone or a
+ * fixed lag.
+ */
+export const READOUT_REFRESH_FRAMES = 6;
+
+/** How far a readout `v` at frame `f` is outside the simulated speeds the
+ * readout could be showing (frames f-5..f, one more for the refresh's own
+ * jitter): 0 inside, else the signed distance (km/h). */
+export function readoutError(kmh: number[], f: number, v: number): number {
+  const w = kmh.slice(Math.max(0, f - READOUT_REFRESH_FRAMES), f + 1);
+  const lo = Math.min(...w);
+  const hi = Math.max(...w);
+  return v < lo ? v - lo : v > hi ? v - hi : 0;
+}
+
+/** Frames the focus trails the view (findings/update-order-2026-12-03.md). */
+export const FOCUS_DELAY = 2;
+/** The player start labelled "Firing Range" (map export, actors.jsonl). */
+export const FIRING_RANGE_START = vec(-39200, -33800, 6792);
+/** The lane's target dummies (SDummySpawner roots): 350 m (302 m along the
+ * lane, 37 m left of it) and 500 m. The 1000 m spawner (-39211, 66529) is
+ * left out: in every take the range readout follows the 500 m dummy (501 m
+ * at the start, falling as the robot advances) where the 1000 m one would be
+ * nearer the crosshair, so the game does not focus it (not spawned, or hidden
+ * on the game's line-of-sight channel; unread). */
+export const LANE_TARGETS: Vec3[] = [
+  vec(-42947, -3556, 7450),
+  vec(-35791, 16479, 7450),
+];
+/** Focus radii, fractions of the viewport width (focus-target-2026-12-02.md):
+ * acquire an enemy within 0.1, keep it within 0.3. */
+const ACQUIRE = 0.1;
+const KEEP = 0.3;
+/** The view's focal length in pixels at 1920 wide (F = 720). */
+const F_PX = 720;
+const WIDTH_PX = 1920;
+
+/** What the replays take from elsewhere than the recording. */
+export const ASSUMED = [
+  'fuel kept full (gear and talents are not modelled; Ethan: tests may assume infinite fuel)',
+  `keys ${KEY_LAG} frames after the overlay lights`,
+  'focus: the lane dummies only, nearest the crosshair by their root, line of sight to the root through the map collision (the game traces on its own channel)',
+  'the robot stands at the player start when the take begins',
+];
+
+/** Screen distance of a point from the crosshair, fraction of the width;
+ * Infinity behind the camera. */
+function screenDistance(cam: CameraPlacement, p: Vec3): number {
+  const fwd = cam.forward;
+  const right = safeNormal(cross(vec(0, 0, 1), fwd));
+  const up = cross(fwd, right);
+  const v = sub(p, cam.location);
+  const z = dot(v, fwd);
+  if (z <= 0) return Infinity;
+  return (F_PX * Math.hypot(dot(v, right), dot(v, up))) / z / WIDTH_PX;
+}
+
+export interface ReplayResult {
+  session: MovementSession;
+  /** Speed per game frame, km/h (the readout's quantity). */
+  kmh: number[];
+  /** Game frames the dash went active. */
+  dashes: number[];
+  /** Game frames a Jump started. */
+  jumps: number[];
+  /** Game frames the robot landed. */
+  landings: number[];
+  /** Distance along the lane from the start, m, per game frame. */
+  lane: number[];
+  /** The focused target per game frame (index into LANE_TARGETS or -1). */
+  focus: number[];
+  /** The crosshair range per game frame, m (the aim point's distance from
+   * the trace start, as the HUD's range readout). */
+  range: number[];
+  /** The aim point's distance from the camera and from the capsule, m. */
+  rangeFromCamera: number[];
+  rangeFromCapsule: number[];
+  gravityAtStart: number;
+}
+
+export interface ReplayOptions {
+  /** Press the dash on the HUD's dash frames (for 6 frames) in place of the
+   * overlay's Shift. */
+  dashOnHud?: boolean;
+  /** With dashOnHud: frames to move each dash by (default 0). */
+  dashShift?: number[];
+}
+
+export function replay(
+  take: ExactTake,
+  options: ReplayOptions = {}
+): ReplayResult {
+  const map = MAPS.find((m) => m.id === 'FiringRange')!;
+  const { world } = loadMap(map);
+  const s = driveSession({
+    world,
+    chassisId: 'BP_Module_Tyr_Chassis.0',
+    torsoId: 'BP_Module_Pursuer_Torso.0',
+    spawn: FIRING_RANGE_START,
+    spawnYaw: 90,
+    mapId: 'FiringRange',
+    cameraRig: 'side',
+  });
+  const look = (f: number) => {
+    const [p, y] = take.view[Math.max(0, Math.min(f, take.view.length - 1))];
+    return { viewPitch: p, viewYaw: 90 - y };
+  };
+  // Settle on the floor before the take, looking as at its first frame.
+  for (let i = 0; i < 180; i++) {
+    s.robot.fuel.value = s.robot.fuel.maxValue;
+    s.update(1 / 60, { ...NO_INPUT, ...look(0) });
+  }
+  const gravityAtStart = s.movement.params.gravityScale;
+  const down = (k: string, f: number) =>
+    (take.keys[k] ?? []).some(([a, b]) => f - KEY_LAG >= a && f - KEY_LAG <= b);
+  const cams: CameraPlacement[] = [];
+  const out: ReplayResult = {
+    session: s,
+    kmh: [],
+    dashes: [],
+    jumps: [],
+    landings: [],
+    lane: [],
+    focus: [],
+    range: [],
+    rangeFromCamera: [],
+    rangeFromCapsule: [],
+    gravityAtStart,
+  };
+  let target = -1;
+  let falling = s.movement.isFalling();
+  let jet = s.robot.jetpack.state;
+  let active = s.robot.dash.isActive;
+  const y0 = s.movement.location.y;
+  for (let f = 0; f < take.view.length; f++) {
+    // Focus: chosen with the view FOCUS_DELAY frames back.
+    const cam = cams[f - FOCUS_DELAY];
+    if (cam) {
+      // Line of sight: the camera to the target's root, through the map.
+      const d = LANE_TARGETS.map((t) =>
+        world.lineTrace(cam.location, t) ? Infinity : screenDistance(cam, t)
+      );
+      if (target >= 0 && d[target] >= KEEP) target = -1;
+      if (target < 0) {
+        const best = d.indexOf(Math.min(...d));
+        if (d[best] < ACQUIRE) target = best;
+      }
+    }
+    s.focus = target >= 0 ? LANE_TARGETS[target] : null;
+    s.robot.fuel.value = s.robot.fuel.maxValue;
+    s.update(1 / 60, {
+      ...NO_INPUT,
+      ...look(f),
+      forward: +down('W', f) - +down('S', f),
+      right: +down('D', f) - +down('A', f),
+      jump: down('Space', f),
+      dash: options.dashOnHud
+        ? take.dashes.some((a, i) => {
+            const b = a + (options.dashShift?.[i] ?? 0);
+            return f >= b && f < b + 6;
+          })
+        : down('Shift', f),
+    });
+    cams[f] = s.lastCamera!;
+    if (s.robot.dash.isActive && !active) out.dashes.push(f);
+    active = s.robot.dash.isActive;
+    if (s.robot.jetpack.state === 'jump' && jet !== 'jump') out.jumps.push(f);
+    jet = s.robot.jetpack.state;
+    const now = s.movement.isFalling();
+    if (falling && !now) out.landings.push(f);
+    falling = now;
+    out.kmh.push(size(s.movement.velocity) * 0.036);
+    out.lane.push((s.movement.location.y - y0) / 100);
+    out.focus.push(target);
+    out.range.push(size(sub(s.lastAim!.point, s.lastAim!.start)) / 100);
+    out.rangeFromCamera.push(
+      size(sub(s.lastAim!.point, s.lastCamera!.location)) / 100
+    );
+    out.rangeFromCapsule.push(
+      size(sub(s.lastAim!.point, s.movement.location)) / 100
+    );
+  }
+  return out;
+}
+
+/** [recorded, simulated] peak readout after each dash (from 10 frames on,
+ * to the next dash). */
+export const dashPeaks = (take: ExactTake, kmh: number[]): [number, number][] =>
+  take.dashes.map((a, i) => {
+    const b = take.dashes[i + 1] ?? take.view.length;
+    const at = take.readout.filter(([f]) => f >= a + 10 && f < b);
+    return [
+      Math.max(...at.map(([, v]) => v)),
+      Math.max(...at.map(([f]) => kmh[f])),
+    ];
+  });

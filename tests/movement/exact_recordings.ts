@@ -1,0 +1,114 @@
+/**
+ * Exact replays of the three no-target wave dash chains (2026-12-04): Tyr
+ * legs, Pursuer torso, from the "Firing Range" player start on the real map,
+ * with the recorded mouse and keys fed one game frame at a time
+ * (support/exact_replay.ts; findings/techs-linux-2026-12-04.md, section 4).
+ * Nothing is tuned to these takes. Differences are the simulator's.
+ *
+ * Recordings (D31; on Windows file:///C:/os-shared/... in place of
+ * file:///mnt/os-shared/...):
+ * - file:///mnt/os-shared/dev/wrf-movement-sim/recordings/firing-range/2026-12-04/WAVENT-Tyr-max-2.mp4
+ * - file:///mnt/os-shared/dev/wrf-movement-sim/recordings/firing-range/2026-12-04/WAVENT-Tyr-max-3.mp4
+ * - file:///mnt/os-shared/dev/wrf-movement-sim/recordings/firing-range/2026-12-04/WAVENT-Tyr-max-4.mp4
+ * Mouse log: recordings/firing-range/2026-12-04/reads/mouse-2026-12-04.csv.
+ *
+ * Each take: a free jump, W, a jump and five dashes down, each landing
+ * followed by a jump. The last dash's segment ends against the end wall
+ * (Ethan), so it is left out of the peaks.
+ */
+import { describe, expect, it } from 'vitest';
+import {
+  ASSUMED,
+  dashPeaks,
+  loadExactTake,
+  readoutError,
+  replay,
+  type ExactTake,
+  type ReplayResult,
+} from './support/exact_replay';
+
+const TAKES = ['WAVENT-Tyr-max-2', 'WAVENT-Tyr-max-3', 'WAVENT-Tyr-max-4'];
+const cache = new Map<string, { take: ExactTake; run: ReplayResult }>();
+function get(name: string) {
+  if (!cache.has(name)) {
+    const take = loadExactTake(name);
+    cache.set(name, { take, run: replay(take) });
+  }
+  return cache.get(name)!;
+}
+
+/** Readouts without OCR misreads: a value more than 25 km/h off the median
+ * of the 9 around it (e.g. "6" or "66" among 90s; the readout holds each
+ * value for two reads) is dropped. */
+function readouts(take: ExactTake): [number, number][] {
+  const r = take.readout;
+  return r.filter(([, v], i) => {
+    const near = r
+      .slice(Math.max(0, i - 4), i + 5)
+      .map(([, x]) => x)
+      .sort((x, y) => x - y);
+    return Math.abs(v - near[near.length >> 1]) <= 25;
+  });
+}
+
+function rms(take: ExactTake, run: ReplayResult, from: number, to: number) {
+  const e = readouts(take)
+    .filter(([f]) => f >= from && f < to)
+    .map(([f, v]) => readoutError(run.kmh, f, v));
+  return Math.sqrt(e.reduce((a, x) => a + x * x, 0) / e.length);
+}
+
+describe.each(TAKES)('%s, exact inputs', (name) => {
+  it('starts as a new robot (gravity scale 1.2 until the free jump ends)', () => {
+    expect(get(name).run.gravityAtStart).toBe(Math.fround(1.2));
+  });
+
+  it('chains every jump the keys ask for', () => {
+    const { take, run } = get(name);
+    expect(run.jumps.length).toBe(take.keys.Space.length);
+  });
+
+  it('dashes within a frame of the HUD', () => {
+    const { take, run } = get(name);
+    expect(run.dashes.length).toBe(take.dashes.length);
+    run.dashes.forEach((f, i) =>
+      expect(Math.abs(f - take.dashes[i])).toBeLessThanOrEqual(1)
+    );
+  });
+
+  it('accelerates as recorded before the first dash (readout rms < 1 km/h)', () => {
+    const { take, run } = get(name);
+    expect(rms(take, run, 0, take.dashes[0])).toBeLessThan(1);
+  });
+
+  it('peaks within 20 km/h of each recorded dash peak', () => {
+    const { take, run } = get(name);
+    for (const [seen, sim] of dashPeaks(take, run.kmh).slice(0, -1))
+      expect(Math.abs(sim - seen)).toBeLessThan(20);
+  });
+
+  // The target: the replay as the game. Fails today (peaks off by up to 18
+  // km/h, readout rms 4 to 6 over the chain). The aim is the dash frame's own
+  // (settled, findings/techs-linux-2026-12-04.md section 5), so what decides
+  // each mid-flick dash is its game frame (the overlay's Shift + 2 is one
+  // after the HUD's blank in 9 of 15) and the focus ring's edge: one frame is
+  // about 5 degrees of pitch and up to 30 km/h. When this passes, make it an
+  // `it`.
+  it.fails(
+    'matches the game: every peak within 3 km/h, readout rms < 3 km/h',
+    () => {
+      const { take, run } = get(name);
+      for (const [seen, sim] of dashPeaks(take, run.kmh).slice(0, -1))
+        expect(Math.abs(sim - seen)).toBeLessThan(3);
+      expect(
+        rms(take, run, 0, take.dashes[take.dashes.length - 1])
+      ).toBeLessThan(3);
+    }
+  );
+});
+
+describe('exact replays: what is not the recording', () => {
+  it('is listed', () => {
+    expect(ASSUMED.length).toBeGreaterThan(0);
+  });
+});
