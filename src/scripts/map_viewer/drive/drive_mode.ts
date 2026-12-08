@@ -22,7 +22,11 @@
  */
 import * as THREE from 'three';
 import { fetchJson } from '../../data/fetch';
-import { MovementSession, type FrameStats } from '../../movement/session';
+import {
+  MovementSession,
+  type FrameStats,
+  type SessionOptions,
+} from '../../movement/session';
 import { parseCollisionFile } from '../../movement/data/collision_file';
 import { collidersFromFile } from '../../movement/collision/export_loader';
 import { ExactCollisionWorld } from '../../movement/collision/exact/world';
@@ -64,6 +68,11 @@ import { DriveHud } from './hud';
 import { DriveOverlay } from './overlay';
 import { RobotModel } from './robot_model';
 import { RollingStats, summarize, type Summary } from './stats';
+import { downloadRecording, RunRecorder } from './run_recorder';
+import type {
+  DriveRecording,
+  RecordedSetup,
+} from '../../movement/sim/drive_recording';
 
 export interface DriveContext {
   scene: THREE.Scene;
@@ -73,6 +82,8 @@ export interface DriveContext {
   container: HTMLElement;
   /** Ask the viewer for a frame (drive mode stops asking when idle). */
   requestFrame(): void;
+  /** Draw the world-space floor grid on the map (render/world_grid.ts). */
+  setGrid(on: boolean): void;
 }
 
 type Point = readonly [number, number, number];
@@ -153,6 +164,11 @@ export interface DriveHooks {
     seconds: number,
     yawPerStep: number
   ): StepBench | null;
+  /** Start (a new attempt at the spawn pin in use) or stop the run
+   * recorder; stopping returns the run and, with `download`, saves it. */
+  record(on: boolean, download?: boolean): DriveRecording | null;
+  /** The run being recorded, else the last one recorded (null: none). */
+  recording(): DriveRecording | null;
 }
 
 export interface StepBench {
@@ -212,6 +228,19 @@ export class DriveMode {
   /** Consecutive frames without change (see IDLE_FRAMES). */
   private stillFrames = 0;
   private lastState: number[] = [];
+  /** The options the session was built with, to build a new one for a
+   * recording (null while loading). */
+  private sessionOptions: SessionOptions | null = null;
+  /** The run recorder while it records (null: off, nothing per frame). */
+  private recorder: RunRecorder | null = null;
+  private lastRecording: DriveRecording | null = null;
+  /** For the recording's setup: the lighting part loaded, the data's
+   * version.txt, the torso as resolved. */
+  private lighting: string | null = null;
+  private dataVersion: string | null = null;
+  private torsoId: string | null = null;
+  /** The floor grid is drawn (`grid=`, key G). */
+  private grid: boolean;
 
   private constructor(
     private readonly ctx: DriveContext,
@@ -224,10 +253,15 @@ export class DriveMode {
     ctx.scene.add(this.capsuleMesh.group);
     ctx.scene.add(this.aimMarker.group);
     this.viewerFov = ctx.camera.fov;
+    this.grid = start.options.grid;
+    ctx.setGrid(this.grid);
     this.input = new KeyboardMouseInput(
       ctx.canvas,
       {
-        onTier: (index) => this.session?.setTierOverride(index),
+        onTier: (index) => {
+          this.session?.setTierOverride(index);
+          this.recorder?.event({ kind: 'tier', index });
+        },
         onRespawn: () => this.respawn(this.spawnIndex),
         onNextSpawn: () =>
           this.respawn(
@@ -242,10 +276,16 @@ export class DriveMode {
           const s = this.session;
           if (!s) return;
           s.setCameraRig(s.cameraRigKind === 'side' ? 'central' : 'side');
+          this.recorder?.event({ kind: 'rig', rig: s.cameraRigKind });
           this.wake();
         },
         onToggleHitboxes: () =>
           this.robotModel?.setHitboxes(!this.robotModel.hitboxesShown),
+        onToggleRecording: () => this.record(this.recorder === null),
+        onToggleGrid: () => {
+          this.grid = !this.grid;
+          ctx.setGrid(this.grid);
+        },
       },
       DEGREES_PER_COUNT_PER_PERCENT * start.options.sensitivity
     );
@@ -258,6 +298,8 @@ export class DriveMode {
       },
       benchSteps: (steps, seconds, yawPerStep) =>
         this.benchSteps(steps, seconds, yawPerStep),
+      record: (on, download = true) => this.record(on, download),
+      recording: () => this.recorder?.finish() ?? this.lastRecording,
     };
   }
 
@@ -312,6 +354,7 @@ export class DriveMode {
       moduleStats,
       collisionBytes,
       model,
+      dataVersion,
     ] = await Promise.all([
       table('MovementType'),
       table('Module'),
@@ -325,8 +368,14 @@ export class DriveMode {
           return null;
         }
       ),
+      fetch(`${dataRoot}/version.txt`)
+        .then((res) => (res.ok ? res.text() : null))
+        .then((text) => text?.trim() ?? null)
+        .catch(() => null),
     ]);
     if (this.disposed) return;
+    this.dataVersion = dataVersion;
+    this.torsoId = torsoId;
     if (options.level !== null) checkLevel(modules, chassisId, options.level);
     const engine = worldSetup(
       parseCharacterMovement(characters),
@@ -346,6 +395,7 @@ export class DriveMode {
     this.world = world;
     const built = world.buildStats();
     const { selection } = loaded;
+    this.lighting = selection.lighting ?? null;
     const parts =
       `base` +
       (selection.mode ? ` + mode ${selection.mode}` : '') +
@@ -389,7 +439,7 @@ export class DriveMode {
     }
     this.collisionValues.push(...this.spawnValues());
     const spawn = this.startPoint(world, this.spawnIndex);
-    this.session = new MovementSession({
+    this.sessionOptions = {
       collision: world,
       movementTypes,
       characterModules,
@@ -425,7 +475,8 @@ export class DriveMode {
       meshPose: this.meshPoseSetup(chassisId, model),
       torsoId,
       cameraRig: options.camera,
-    });
+    };
+    this.session = new MovementSession(this.sessionOptions);
     this.input.lookAt(this.spawnYaw(this.spawnIndex));
     const drawsModel = model !== null && this.session.robot.meshPose !== null;
     this.gaps = knownGaps(
@@ -440,7 +491,87 @@ export class DriveMode {
     }
     this.capsuleMesh.group.visible = true;
     this.lastFrame = null;
+    if (options.record) this.record(true);
     this.wake();
+  }
+
+  /**
+   * Start the run recorder (a new attempt: a new session at the spawn pin
+   * in use, with the tier and camera rig in use, the view turned to the
+   * pin's yaw) or stop it and keep the run (and save it, with `download`).
+   */
+  private record(on: boolean, download = true): DriveRecording | null {
+    const old = this.session;
+    const base = this.sessionOptions;
+    const world = this.world;
+    if (!old || !base || !world) return null;
+    if (!on) {
+      const recorder = this.recorder;
+      if (!recorder) return null;
+      this.recorder = null;
+      const run = recorder.finish();
+      this.lastRecording = run;
+      if (download) downloadRecording(run);
+      this.wake();
+      return run;
+    }
+    if (this.recorder) return null;
+    const index = this.spawnIndex;
+    const yaw = this.spawnYaw(index);
+    const session = new MovementSession({
+      ...base,
+      spawn: this.startPoint(world, index),
+      spawnYaw: yaw,
+      tierOverride: old.tier,
+      cameraRig: old.cameraRigKind,
+    });
+    this.session = session;
+    this.input.lookAt(yaw);
+    // The new attempt starts with a zero-length frame, as a new session
+    // does: not the time since the last draw, which can be seconds when the
+    // robot never came to rest (a stalled first draw in software GL).
+    this.lastFrame = null;
+    this.recorder = new RunRecorder(this.recordedSetup(session, index));
+    this.wake();
+    return null;
+  }
+
+  private recordedSetup(
+    session: MovementSession,
+    index: number
+  ): RecordedSetup {
+    const { options, mapId, mode, collisionFile, dataRoot } = this.start;
+    const pin = this.start.spawns[index];
+    return {
+      mapId,
+      mode,
+      lighting: this.lighting,
+      collisionParts: `${collisionFile}: ${this.build?.parts ?? ''}`,
+      chassisId: session.chassisId,
+      level: options.level,
+      chassisLevel: session.chassisLevel.level,
+      torsoId: this.torsoId,
+      torsoUsed: session.torsoCamera.id,
+      cameraRig: session.cameraRigKind,
+      tierOverride: session.tier,
+      fullFuel: options.fullFuel,
+      hz: options.hz,
+      capsule: { ...options.capsule },
+      sensitivity: options.sensitivity,
+      degreesPerCount: DEGREES_PER_COUNT_PER_PERCENT * options.sensitivity,
+      meshPose: session.robot.meshPose !== null,
+      spawn: {
+        index: pin ? index + 1 : null,
+        label: pin?.label?.en ?? null,
+        location: { ...session.movement.location },
+        yaw: this.spawnYaw(index),
+      },
+      dataRoot,
+      dataVersion: this.dataVersion,
+      url: window.location.href,
+      userAgent: navigator.userAgent,
+      recordedAt: new Date().toISOString(),
+    };
   }
 
   /** The labelled values of the spawn choice. */
@@ -475,7 +606,9 @@ export class DriveMode {
     if (!session || !world) return;
     this.spawnIndex = index;
     const yaw = this.spawnYaw(index);
-    session.respawnAt(this.startPoint(world, index), yaw);
+    const location = this.startPoint(world, index);
+    session.respawnAt(location, yaw);
+    this.recorder?.event({ kind: 'respawn', location, yaw });
     this.input.lookAt(yaw);
     this.wake();
   }
@@ -570,7 +703,10 @@ export class DriveMode {
             dash: false,
             repulsor: false,
           };
+    if (this.start.options.fullFuel)
+      session.robot.fuel.value = session.robot.fuel.maxValue;
     const result = session.update(frameSeconds, input);
+    this.recorder?.frame(now, frameSeconds, input, session, result);
     if (result.fellOutOfWorld) this.fellOutOfWorld++;
     this.lastFrameStats = result;
     if (frameMs > 0) {
@@ -612,6 +748,9 @@ export class DriveMode {
       dashFuel: robot.dash.startFuel,
       noRegen: robot.fuel.regenBlockers.active,
       spawn: this.spawnLabel(),
+      recording: this.recorder
+        ? `REC ${this.recorder.seconds.toFixed(1)} s, ${this.recorder.frameCount} frames: C stops and saves`
+        : null,
     });
 
     const active = this.scripted !== null || this.input.locked;

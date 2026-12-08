@@ -249,6 +249,11 @@ export class MovementSession {
     return { properties, tierSource, airControl: this.jetpack.airControl };
   }
 
+  /** The one tier in use (null: the game's Mobility blend). */
+  get tier(): number | null {
+    return this.tierOverride;
+  }
+
   /** Use one tier (null: back to the game's Mobility blend). */
   setTierOverride(index: number | null): void {
     if (

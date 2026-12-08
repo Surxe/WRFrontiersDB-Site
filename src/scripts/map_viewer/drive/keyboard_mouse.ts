@@ -6,7 +6,8 @@
  * bindings, BINDINGS). Number
  * keys pick a speed tier (0: the game's blend), T respawns, N moves to the
  * next spawn pin, H shows the details, B the hitboxes, V switches the camera
- * rig; these are reported through callbacks, as is a change of
+ * rig, C starts or stops the run recorder, G shows the floor grid; these are reported through
+ * callbacks, as is a change of
  * the pointer lock. The view turns by the game's sensitivity scale per
  * mouse count (options.ts `sens`); pitch is clamped to +-80 degrees (a
  * Site choice: the game's limit is unread, and the 2026-12-04 mouse logs
@@ -59,6 +60,10 @@ export interface InputCallbacks {
   onToggleHitboxes(): void;
   /** V: switch between the torso's shoulder and centre cameras. */
   onToggleCameraRig(): void;
+  /** C: start or stop the run recorder (run_recorder.ts). */
+  onToggleRecording(): void;
+  /** G: draw or hide the floor grid (render/world_grid.ts). */
+  onToggleGrid(): void;
 }
 
 export class KeyboardMouseInput {
@@ -163,6 +168,12 @@ export class KeyboardMouseInput {
     } else if (code === 'KeyV') {
       event.preventDefault();
       this.callbacks.onToggleCameraRig();
+    } else if (code === 'KeyC') {
+      event.preventDefault();
+      this.callbacks.onToggleRecording();
+    } else if (code === 'KeyG') {
+      event.preventDefault();
+      this.callbacks.onToggleGrid();
     }
   }
 

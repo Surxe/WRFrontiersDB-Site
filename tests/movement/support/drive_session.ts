@@ -7,7 +7,10 @@
  */
 import fs from 'fs';
 import path from 'path';
-import type { CollisionWorld } from '../../../src/scripts/movement/collision/world';
+import type {
+  Capsule,
+  CollisionWorld,
+} from '../../../src/scripts/movement/collision/world';
 import {
   parseCharacterMovement,
   parseFuelResource,
@@ -46,6 +49,12 @@ export interface DriveSessionOptions {
   /** The spawn lock, s (drive mode passes BP_Character's SpawnDuration);
    * default none: the replays model robots that spawned long before. */
   spawnDuration?: number | null;
+  /** Drive mode's experiments (default off: the game's). */
+  tierOverride?: number | null;
+  stepSeconds?: number | null;
+  capsule?: Capsule;
+  /** Pose the visible mesh (default true; it does not move the capsule). */
+  meshPose?: boolean;
 }
 
 export function driveSession(options: DriveSessionOptions): MovementSession {
@@ -57,9 +66,13 @@ export function driveSession(options: DriveSessionOptions): MovementSession {
     parseMapPhysics(maps[mapId]?.physics, mapId),
     mapId
   );
-  const model = readModel(options.chassisId);
-  const pivot = pelvisPivot(model.bones);
-  if (!pivot) throw new Error(`${options.chassisId}: no Pelvis bone`);
+  let meshPose = null;
+  if (options.meshPose ?? true) {
+    const model = readModel(options.chassisId);
+    const pivot = pelvisPivot(model.bones);
+    if (!pivot) throw new Error(`${options.chassisId}: no Pelvis bone`);
+    meshPose = { settings: chassisAnimSettings(options.chassisId), pivot };
+  }
   return new MovementSession({
     collision: options.world,
     movementTypes: readTable('MovementType'),
@@ -80,15 +93,15 @@ export function driveSession(options: DriveSessionOptions): MovementSession {
     chassisId: options.chassisId,
     level: options.level ?? null,
     spawnDuration: options.spawnDuration ?? null,
-    tierOverride: null,
-    capsule: { ...ROBOT_CAPSULE },
-    stepSeconds: null,
+    tierOverride: options.tierOverride ?? null,
+    capsule: { ...(options.capsule ?? ROBOT_CAPSULE) },
+    stepSeconds: options.stepSeconds ?? null,
     spawn: options.spawn,
     spawnYaw: options.spawnYaw,
     params: engine.params,
     killZ: engine.killZ,
     values: engine.values,
-    meshPose: { settings: chassisAnimSettings(options.chassisId), pivot },
+    meshPose,
     torsoId: options.torsoId ?? null,
     cameraRig: options.cameraRig,
   });

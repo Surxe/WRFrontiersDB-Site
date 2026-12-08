@@ -543,6 +543,16 @@ const legend: { color: number; label: LocalizationKey }[] = [
     background: var(--wrf-text-muted);
   }
 
+  :global(#map-canvas .drive-hud-rec) {
+    color: var(--wrf-danger);
+    font-size: 0.75rem;
+    font-weight: bold;
+  }
+
+  :global(#map-canvas .drive-hud-rec[hidden]) {
+    display: none;
+  }
+
   /* Pin labels (pins.ts), centered just above their pin. Cards take no
      pointer events, so the canvas keeps the mouse. */
   :global(#map-canvas .map-pin-tags) {
