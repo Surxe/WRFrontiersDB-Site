@@ -28,6 +28,10 @@
  *   hz        a fixed simulation rate instead of one update per frame (the
  *             game's way); an experiment.
  *   capsule   radius,halfHeight in cm instead of the game's 600,700.
+ *   sens      the game's camera sensitivity setting, percent: the view
+ *             turns 0.002368 degrees per mouse count per percent (measured,
+ *             findings/techs-windows-2026-12-04.md section 2). Default 31
+ *             (Ethan's setting in the 2026-12-04 recordings).
  *
  * A malformed value throws (readDriveOptions); values the data decides
  * (chassis, level, lighting, spawn) are checked once the data is loaded.
@@ -62,7 +66,15 @@ export interface DriveOptions {
   hitboxes: boolean;
   /** Draw the boundary walls. */
   boundary: boolean;
+  /** The game's camera sensitivity setting, percent. */
+  sensitivity: number;
 }
+
+/** Degrees of view turn per mouse count per percent of the game's camera
+ * sensitivity setting (SENS-15, -31 and -62, 2026-12-04). */
+export const DEGREES_PER_COUNT_PER_PERCENT = 0.002368;
+/** The sensitivity without `sens=`: Ethan's in the 2026-12-04 recordings. */
+export const DEFAULT_SENSITIVITY = 31;
 
 export function isDriveRequested(params: URLSearchParams): boolean {
   return params.get('drive') === '1';
@@ -146,6 +158,7 @@ export function readDriveOptions(params: URLSearchParams): DriveOptions {
     spawn: wholeNumber(params, 'spawn', 1),
     hitboxes: flag(params, 'hitboxes'),
     boundary: flag(params, 'boundary'),
+    sensitivity: positiveNumber(params, 'sens') ?? DEFAULT_SENSITIVITY,
   };
 }
 
@@ -162,6 +175,13 @@ export function optionValues(options: DriveOptions): ValueProvenance[] {
         options.hz === null
           ? 'stock variable timestep (step 3); the world clamps a frame to 0.4 s, sub-steps split in float (09-editor.md 2.6)'
           : 'URL hz= experiment; the game updates once per frame',
+    },
+    {
+      name: 'Mouse',
+      value: `sensitivity ${options.sensitivity} %: ${(DEGREES_PER_COUNT_PER_PERCENT * options.sensitivity).toFixed(4)} degrees per count`,
+      source:
+        options.sensitivity === DEFAULT_SENSITIVITY ? 'assumed' : 'placeholder',
+      note: "the game's scale, 0.002368 degrees per count per % (measured, findings/techs-windows-2026-12-04.md section 2); a count is the browser's raw movement where the pointer lock grants it (unadjustedMovement), else a CSS pixel with the system's acceleration; default 31 % (Ethan's setting), sens= sets it",
     },
   ];
 }

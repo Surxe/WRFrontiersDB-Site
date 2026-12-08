@@ -6,7 +6,10 @@
  * keys pick a speed tier (0: the game's blend), T respawns, N moves to the
  * next spawn pin, H shows the details, B the hitboxes, V switches the camera
  * rig; these are reported through callbacks, as is a change of
- * the pointer lock.
+ * the pointer lock. The view turns by the game's sensitivity scale per
+ * mouse count (options.ts `sens`); pitch is clamped to +-80 degrees (a
+ * Site choice: the game's limit is unread, and the 2026-12-04 mouse logs
+ * reach -81.9).
  *
  * Space is claimed (preventDefault on down and up) and focus is taken off
  * the page's buttons when the pointer is captured: otherwise Space
@@ -15,8 +18,6 @@
  */
 import type { InputState } from '../../movement/input/input_state';
 
-/** Degrees of view turn per pixel of mouse movement (a UI setting). */
-const MOUSE_DEGREES_PER_PIXEL = 0.15;
 const MAX_PITCH = 80;
 
 /**
@@ -63,7 +64,9 @@ export class KeyboardMouseInput {
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
-    private readonly callbacks: InputCallbacks
+    private readonly callbacks: InputCallbacks,
+    /** Degrees of view turn per mouse count (options.ts `sens`). */
+    private readonly degreesPerCount: number
   ) {
     const signal = this.abort.signal;
     document.addEventListener('keydown', (event) => this.onKey(event, true), {
@@ -159,13 +162,10 @@ export class KeyboardMouseInput {
   private onMouse(event: MouseEvent): void {
     if (!this.locked) return;
     // UE yaw grows turning right; pitch grows looking up.
-    this.yaw = (this.yaw + event.movementX * MOUSE_DEGREES_PER_PIXEL) % 360;
+    this.yaw = (this.yaw + event.movementX * this.degreesPerCount) % 360;
     this.pitch = Math.max(
       -MAX_PITCH,
-      Math.min(
-        MAX_PITCH,
-        this.pitch - event.movementY * MOUSE_DEGREES_PER_PIXEL
-      )
+      Math.min(MAX_PITCH, this.pitch - event.movementY * this.degreesPerCount)
     );
   }
 }

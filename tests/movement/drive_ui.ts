@@ -39,12 +39,13 @@ describe('drive mode URL options', () => {
       hitboxes: false,
       boundary: false,
       capsule: { radius: 600, halfHeight: 700 },
+      sensitivity: 31,
     });
   });
 
   it('reads every option', () => {
     const o = q(
-      'chassis=Wyrm&level=3&lighting=CrashSite_Sunset_Light&spawn=4&boundary=1&hitboxes=1&tier=2&hz=120&capsule=500,800'
+      'chassis=Wyrm&level=3&lighting=CrashSite_Sunset_Light&spawn=4&boundary=1&hitboxes=1&tier=2&hz=120&capsule=500,800&sens=62'
     );
     expect(o).toMatchObject({
       chassis: 'Wyrm',
@@ -56,6 +57,7 @@ describe('drive mode URL options', () => {
       tierOverride: 2,
       hz: 120,
       capsule: { radius: 500, halfHeight: 800 },
+      sensitivity: 62,
     });
   });
 
@@ -65,6 +67,7 @@ describe('drive mode URL options', () => {
     expect(() => q('spawn=0')).toThrow(/spawn=0/);
     expect(() => q('boundary=yes')).toThrow(/boundary=yes: expected 0 or 1/);
     expect(() => q('hz=-5')).toThrow(/hz=-5/);
+    expect(() => q('sens=0')).toThrow(/sens=0/);
     expect(() => q('capsule=700,600')).toThrow(/capsule=700,600/);
     expect(() => q('capsule=1,2,3')).toThrow(/capsule/);
   });

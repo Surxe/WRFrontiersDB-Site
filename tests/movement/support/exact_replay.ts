@@ -11,7 +11,10 @@
  *   0.1 deg in yaw and 0.6 deg in pitch (rms);
  * - keys: the on-screen key overlay, read per video frame (one video frame
  *   per game frame: the game's frame counter steps by one);
- * - readouts (km/h) and the HUD's dash frames, per game frame, to compare.
+ * - readouts (km/h) and the HUD's dash frames, per game frame, to compare;
+ * - cameraGrid: where the camera went, from the floor's 10 m grid in the
+ *   video (fr_grid_position.py with the take's view, fr_exact_grid.py), to
+ *   compare where the dashes go.
  *
  * Start: drive mode's spawn 1, the player start labelled "Firing Range" in
  * Maps/FiringRange.json (-39200, -33800, 6792, yaw 90 = east on the map, in
@@ -21,8 +24,12 @@
 import fs from 'fs';
 import path from 'path';
 import { NO_INPUT } from '../../../src/scripts/movement/input/input_state';
-import type { CameraPlacement } from '../../../src/scripts/movement/camera/spring_arm';
 import {
+  viewForward,
+  type CameraPlacement,
+} from '../../../src/scripts/movement/camera/spring_arm';
+import {
+  addScaled,
   cross,
   dot,
   safeNormal,
@@ -50,6 +57,11 @@ export interface ExactTake {
   range: [number, number][];
   /** The HUD's blank dash icon, game frames. */
   dashes: number[];
+  /** [game frame, A, B] m: the camera on the floor grid where it was
+   * tracked (both grid directions found). A is forward at the tracker's yaw
+   * 0 (UE +Y), B its right (UE -X). The origin is arbitrary: compare
+   * displacements. */
+  cameraGrid?: [number, number, number][];
 }
 
 export const loadExactTake = (name: string): ExactTake =>
@@ -144,6 +156,9 @@ export interface ReplayResult {
   /** The aim point's distance from the camera and from the capsule, m. */
   rangeFromCamera: number[];
   rangeFromCapsule: number[];
+  /** The camera per game frame (the one the aim was traced from, and the
+   * one drive mode draws). */
+  camera: Vec3[];
   gravityAtStart: number;
 }
 
@@ -153,6 +168,9 @@ export interface ReplayOptions {
   dashOnHud?: boolean;
   /** With dashOnHud: frames to move each dash by (default 0). */
   dashShift?: number[];
+  /** A contrast, not the game: the aim converges 2 km out along the view
+   * every frame, so each dash goes along the crosshair. */
+  aimAlongView?: boolean;
 }
 
 export function replay(
@@ -193,6 +211,7 @@ export function replay(
     range: [],
     rangeFromCamera: [],
     rangeFromCapsule: [],
+    camera: [],
     gravityAtStart,
   };
   let target = -1;
@@ -215,6 +234,15 @@ export function replay(
       }
     }
     s.focus = target >= 0 ? LANE_TARGETS[target] : null;
+    const last = cams[f - 1];
+    if (options.aimAlongView && last) {
+      const v = look(f);
+      s.focus = addScaled(
+        last.location,
+        viewForward({ pitch: v.viewPitch, yaw: v.viewYaw }),
+        200000
+      );
+    }
     s.robot.fuel.value = s.robot.fuel.maxValue;
     s.update(1 / 60, {
       ...NO_INPUT,
@@ -230,6 +258,7 @@ export function replay(
         : down('Shift', f),
     });
     cams[f] = s.lastCamera!;
+    out.camera.push(s.lastCamera!.location);
     if (s.robot.dash.isActive && !active) out.dashes.push(f);
     active = s.robot.dash.isActive;
     if (s.robot.jetpack.state === 'jump' && jet !== 'jump') out.jumps.push(f);
@@ -262,3 +291,65 @@ export const dashPeaks = (take: ExactTake, kmh: number[]): [number, number][] =>
       Math.max(...at.map(([f]) => kmh[f])),
     ];
   });
+
+/** Where the sim's camera went against the recorded camera (cameraGrid),
+ * from the first dash on: steps between tracked frames at most 3 apart
+ * (a step over 4 m a frame is a grid unwrap slip and is left out), summed.
+ * `lateral` is the sideways (B, right +) gap after each step, m; `game` and
+ * `sim` the summed (A, B) displacements. */
+export function cameraDrift(take: ExactTake, run: ReplayResult) {
+  const grid = take.cameraGrid ?? [];
+  const from = take.dashes[0] - 30;
+  const game = [0, 0];
+  const sim = [0, 0];
+  const lateral: number[] = [];
+  for (let i = 1; i < grid.length; i++) {
+    const [a, ga, gb] = grid[i - 1];
+    const [b, ha, hb] = grid[i];
+    if (a < from || b - a > 3) continue;
+    const dA = ha - ga;
+    const dB = hb - gb;
+    if (Math.hypot(dA, dB) > 4 * (b - a)) continue;
+    game[0] += dA;
+    game[1] += dB;
+    const p = run.camera[a];
+    const q = run.camera[b];
+    sim[0] += (q.y - p.y) / 100;
+    sim[1] += -(q.x - p.x) / 100;
+    lateral.push(sim[1] - game[1]);
+  }
+  const rms = Math.sqrt(
+    lateral.reduce((x, e) => x + e * e, 0) / Math.max(1, lateral.length)
+  );
+  return { game, sim, lateral, rms };
+}
+
+/** After each dash whose start and end the grid tracked: the camera's
+ * heading over the 90 frames from the frame before it (to the next dash,
+ * if sooner), recorded and simulated, degrees right of the lane (UE +Y). */
+export function dashHeadings(
+  take: ExactTake,
+  run: ReplayResult
+): { dash: number; game: number; sim: number }[] {
+  const grid = new Map((take.cameraGrid ?? []).map((r) => [r[0], r]));
+  const deg = (a: number, b: number) => (Math.atan2(b, a) * 180) / Math.PI;
+  const out: { dash: number; game: number; sim: number }[] = [];
+  take.dashes.forEach((d, i) => {
+    const end = Math.min((take.dashes[i + 1] ?? Infinity) - 1, d + 90);
+    const a = [1, 2, 3, 4, 5].map((k) => d - k).find((f) => grid.has(f));
+    const b = Array.from({ length: 30 }, (_, k) => end - k).find((f) =>
+      grid.has(f)
+    );
+    if (a === undefined || b === undefined) return;
+    const [, ga, gb] = grid.get(a)!;
+    const [, ha, hb] = grid.get(b)!;
+    const p = run.camera[a];
+    const q = run.camera[b];
+    out.push({
+      dash: i + 1,
+      game: deg(ha - ga, hb - gb),
+      sim: deg((q.y - p.y) / 100, -(q.x - p.x) / 100),
+    });
+  });
+  return out;
+}

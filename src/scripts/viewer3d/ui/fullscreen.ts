@@ -75,8 +75,22 @@ export class FullscreenToggle {
   private lockPointer(): void {
     const target = this.pointerLock();
     if (!target?.requestPointerLock) return;
-    // Refused (e.g. no user gesture left): the viewer's own prompt still works.
-    void Promise.resolve(target.requestPointerLock()).catch(() => {});
+    // Raw mouse counts where the browser offers them (no system
+    // acceleration: drive mode scales counts as the game does); else the
+    // plain lock. Refused (e.g. no user gesture left): the viewer's own
+    // prompt still works.
+    const plain = () =>
+      void Promise.resolve(target.requestPointerLock()).catch(() => {});
+    try {
+      void Promise.resolve(
+        target.requestPointerLock({ unadjustedMovement: true })
+      ).catch((err: unknown) => {
+        if ((err as { name?: string } | null)?.name === 'NotSupportedError')
+          plain();
+      });
+    } catch {
+      plain();
+    }
   }
 
   private exit(): void {
