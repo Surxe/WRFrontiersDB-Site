@@ -28,6 +28,7 @@ import {
 } from '../../../src/scripts/movement/rules/robot_character';
 import { parseDash } from '../../../src/scripts/movement/data/dash_ability';
 import { parseRepulsor } from '../../../src/scripts/movement/data/repulsor_ability';
+import { parseTalent } from '../../../src/scripts/movement/data/pilot_talent';
 import { parseMapPhysics } from '../../../src/scripts/movement/data/map_physics';
 import { parseMovementType } from '../../../src/scripts/movement/data/movement_type';
 import { vec, type Vec3 } from '../../../src/scripts/movement/math/vec';
@@ -266,6 +267,8 @@ export interface RobotOptions {
   level?: number | null;
   /** Fit the Repulsor gear at this level (null: its highest). */
   repulsor?: number | null;
+  /** The pilot's talent ids (PilotTalent.json); default none. */
+  talents?: readonly string[];
 }
 
 /** Loki as a robot (Jump Jet and fuel, findings step 5) on fixture
@@ -306,7 +309,11 @@ export function chassisRobot(
           readTable('Module'),
           readTable('ModuleStat'),
           options.repulsor
-        )
+        ),
+    null,
+    (options.talents ?? []).map((id) =>
+      parseTalent(readTable('PilotTalent'), id)
+    )
   );
   robot.respawn(location);
   return robot;

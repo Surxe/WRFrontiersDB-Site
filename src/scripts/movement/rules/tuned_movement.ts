@@ -39,6 +39,7 @@ import type { StockParams } from '../engine/stock_params';
 import type { JetpackAirControl } from '../data/jump_ability';
 import type { UnappliedField, ValueProvenance } from '../placeholders';
 import { Blockers } from './blockers';
+import { FloatChannel } from './stat_channel';
 import {
   CAPSULE_ROTATION_SPEED_THRESHOLD,
   calcVelocityGround,
@@ -77,7 +78,8 @@ export const RULES_KNOWN_GAPS: readonly string[] = [
   "Wall-hit slowdown on vertical walls: UE often takes StepUp's path where the port slides (engine gap, parallel contacts, D23/D25); the slowdown still applies (the foot ends within 1 cm) but its direction follows the port's slide.",
   'Turning, ported from the code: measured for Loki at top speed (firing range Y1: the backpedal and its forced turn at 61 km/h; Y2: a 90-degree snap along a world axis bottoms at 66 to 71 km/h against 67.5; tests/movement/rules/firing_range.ts). The per-world-axis friction weight (Y3) is supported by two diagonal turns, not proven (their turn angles are unmeasured); turns at walking speed are unmeasured.',
   'Scope of the measurements: the firing range (and one Bastion take, G1b) with Loki, Siren, Artemis and Tyr; whether any rule is map- or mode-specific, and how a live match differs, is unmeasured (todo t-0238).',
-  "Stat channels (MaxSpeed, MaxAcceleration, RotationRateYaw, Friction) pass values through unchanged apart from the dash's MaxSpeedModifier: no buffs in the MVP (findings step 2).",
+  "Stat channels (findings/talent-buffs-2026-12-08.md, rules/stat_channel.ts): MaxSpeed and MaxAcceleration run their modifiers as the game does (Multiply, then Grow on the value entering its list, then Add, then Set). RotationRateYaw and Friction pass values through: nothing in the MVP buffs them. Power-ups (BP_PowerUp_TeamSpeedBoost and others) are not modelled.",
+  "Pilot talents (an option, off unless asked; drive mode has no pilot): Frontliner (Idy Demerost's level 5, DA_Talent_Ult_Idy) is read and ported: Grow 0.2 (its SpeedBoostTalents stat) on MaxSpeed and MaxAcceleration for 10 s from a tagged gear's activation (the Repulsor; not the dash or Jump Jet), Reactivate restarting the 10 s. Measured on Terminus 2026-12-08 (MATCH-Terminus-repramp-Tyr-13-1): starts on the HUD's activation frame, the landed walk 125 then 104 km/h with the drop within a readout hold of the sim's end (tests/movement/match_recordings.ts). It Takes Two (Multiply 1.15 for 15 s) is ported but starts only when a caller triggers it (the sim has no assists). Gear Hacker, Gearhead and Parasite Protocol do not move the robot. Assumed, not read: the timer manager ticks after the frame's movement (UE's order). Other talents are unread.",
   "Capsule rotation is kept as a yaw in doubles; UE stores the component's quaternion (rotator round trip, SCENECOMPONENT_QUAT_TOLERANCE): differences below 1e-6 degrees.",
 ];
 
@@ -114,9 +116,12 @@ export class TunedCharacterMovement extends CharacterMovementComponent {
   /** `IsMoveInputIgnored` (`0x1455956e0`): true during the spawn lock
    * (robot_character.ts); WRF's GetMaxSpeed is then 0. */
   moveInputIgnored = false;
-  /** `MaxSpeedChannel`'s modifiers by holder (`CMC+0x1cb8`): the dash's
-   * `MaxSpeedModifier` (Add) while its action runs (findings step 6). */
-  readonly maxSpeedModifiers = new Map<string, number>();
+  /** `MaxSpeedChannel` (`CMC+0x1cb8`): the dash's `MaxSpeedModifier`
+   * (Add) while its action runs (findings step 6), pilot talents' buffs
+   * (rules/pilot_talents.ts). */
+  readonly maxSpeedChannel = new FloatChannel();
+  /** `MaxAccelerationChannel` (`CMC+0x1cc0`): pilot talents' buffs. */
+  readonly maxAccelerationChannel = new FloatChannel();
   /** OnCharacterMovementUpdated, which PerformMovement broadcasts at its
    * end: WRF binds `ASCharacter::CharacterMovementUpdated` to it (fuel
    * regeneration, ability ticks; robot_character.ts). */
@@ -232,13 +237,11 @@ export class TunedCharacterMovement extends CharacterMovementComponent {
 
   // ---- Getters (steps 2 to 4) ----
 
-  /** `MaxSpeedChannel` (`Channel::Apply` `0x1453ede60`): each modifier in
-   * turn. Add adds its value: measured (firing range D2, Loki's W dash
-   * peaks at 200 to 201 km/h from top speed); the operator code is unread. */
+  /** `MaxSpeedChannel` (`Channel::Apply` `0x1453ede60`, rules/stat_channel.ts).
+   * The dash's Add is also measured (firing range D2, Loki's W dash peaks
+   * at 200 to 201 km/h from top speed). */
   applyMaxSpeedChannel(value: number): number {
-    let v = f32(value);
-    for (const add of this.maxSpeedModifiers.values()) v = f32(v + f32(add));
-    return v;
+    return this.maxSpeedChannel.apply(value);
   }
 
   /** WRF GetMaxSpeed (`0x145591a80`): MaxSpeedChannel of the chassis
@@ -271,13 +274,18 @@ export class TunedCharacterMovement extends CharacterMovementComponent {
   }
 
   /** WRF max acceleration (`0x145592ff0`): AccelerationDependenceOnSpeed
-   * at the current speed on the ground, FallingAcceleration in the air. */
+   * at the current speed on the ground, FallingAcceleration in the air,
+   * the stock MaxAcceleration otherwise; every branch through
+   * `MaxAccelerationChannel` (findings/talent-buffs-2026-12-08.md). */
   override getMaxAcceleration(): number {
-    if (this.movementMode === 'falling')
-      return f32(this.properties.fallingAcceleration);
+    const channel = this.maxAccelerationChannel;
     if (this.movementMode === 'walking')
-      return f32(this.properties.accelerationAtSpeed(size(this.velocity)));
-    return this.params.maxAcceleration;
+      return channel.apply(
+        f32(this.properties.accelerationAtSpeed(size(this.velocity)))
+      );
+    if (this.movementMode === 'falling')
+      return channel.apply(f32(this.properties.fallingAcceleration));
+    return channel.apply(this.params.maxAcceleration);
   }
 
   /** WRF GetMaxBrakingDeceleration (`0x145591920`). */

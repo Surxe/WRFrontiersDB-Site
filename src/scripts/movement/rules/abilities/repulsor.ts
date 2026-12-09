@@ -76,6 +76,9 @@ export class RepulsorAbility extends BaseAbility {
   lastImpulse: Vec3 | null = null;
   /** Kickbacks fired since the robot spawned. */
   fired = 0;
+  /** The character's ability-activated delegate (pilot talents' triggers;
+   * rules/pilot_talents.ts). */
+  onActivated: (() => void) | null = null;
   private pressed = false;
 
   constructor(
@@ -121,6 +124,7 @@ export class RepulsorAbility extends BaseAbility {
     );
     this.lastImpulse = impulse;
     this.fired++;
+    this.onActivated?.();
     // USDamageUtils::Push.
     this.movement.setMovementMode('falling');
     if (!isZero(impulse)) this.movement.addImpulse(impulse, false);

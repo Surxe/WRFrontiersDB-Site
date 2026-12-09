@@ -283,7 +283,7 @@ describe('dash actions per update (step 6 action pseudocode)', () => {
     expect(r.dash.state).toBe('active');
     expect(m.movementMode).toBe('falling');
     expect(m.velocity.z).toBe(700);
-    expect([...m.maxSpeedModifiers.values()]).toEqual([3000]);
+    expect(m.maxSpeedChannel.modifiers()).toEqual([{ type: 'Add', value: 3000 }]);
     expect(m.airControlBlockers.list()).toEqual(['Dash action 7']);
     expect(m.frictionEnabled).toBe(false);
     expect(r.fuel.regenBlockers.list()).toEqual([DASH_HOLDER]);
@@ -297,11 +297,11 @@ describe('dash actions per update (step 6 action pseudocode)', () => {
       updates++;
       if (updates === 59) {
         // Before 1 s: still +3000 and blocked.
-        expect([...m.maxSpeedModifiers.values()]).toEqual([3000]);
+        expect(m.maxSpeedChannel.modifiers()).toEqual([{ type: 'Add', value: 3000 }]);
         expect(m.airControlBlockers.active).toBe(true);
       }
     }
-    expect(m.maxSpeedModifiers.size).toBe(0);
+    expect(m.maxSpeedChannel.size).toBe(0);
     expect(m.airControlBlockers.active).toBe(false);
     expect(m.frictionEnabled).toBe(true);
     expect(r.fuel.regenBlockers.active).toBe(false);
