@@ -20,6 +20,12 @@
  * Maps/FiringRange.json (-39200, -33800, 6792, yaw 90 = east on the map, in
  * front of the lane's 0 m mark), a new robot (gravity scale 1.2 until its
  * first Jump ends).
+ *
+ * Generalised 2026-12-08 for the ramp jumps and the match takes
+ * (findings/match-maneuvre-windows-2026-12-08.md): `ReplayOptions.robot`
+ * (chassis and torso), `start` (any map's collision, a spawn pin or a fitted
+ * start, with a start velocity), `targets` (what may be focused) and the
+ * overlay's E key (the Repulsor). The defaults are the 2026-12-04 replays'.
  */
 import fs from 'fs';
 import path from 'path';
@@ -96,6 +102,20 @@ export function readoutError(kmh: number[], f: number, v: number): number {
   return v < lo ? v - lo : v > hi ? v - hi : 0;
 }
 
+/** Readouts without OCR misreads: a value more than 25 km/h off the median
+ * of the 9 around it (e.g. "6" or "66" among 90s; the readout holds each
+ * value for two reads) is dropped. */
+export function cleanReadouts(take: ExactTake): [number, number][] {
+  const r = take.readout;
+  return r.filter(([, v], i) => {
+    const near = r
+      .slice(Math.max(0, i - 4), i + 5)
+      .map(([, x]) => x)
+      .sort((x, y) => x - y);
+    return Math.abs(v - near[near.length >> 1]) <= 25;
+  });
+}
+
 /** Frames the focus trails the view (findings/update-order-2026-12-03.md). */
 export const FOCUS_DELAY = 2;
 /** The lane's target dummies (SDummySpawner roots): 350 m (302 m along the
@@ -162,7 +182,49 @@ export interface ReplayResult {
   gravityAtStart: number;
 }
 
+/** Where a replay starts: a map's collision and a point and yaw on it. */
+export interface ReplayStart {
+  world: ReturnType<typeof firingRangeStart>['world'];
+  spawn: Vec3;
+  yaw: number;
+  mapId: string;
+  /** The capsule's velocity when the take begins (cm/s); default at rest
+   * on the floor. Set for takes that are not fresh spawns. */
+  velocity?: Vec3;
+  /** Gravity scale 1.2 until the first Jump ends (default true): a robot
+   * with no jump since it spawned. */
+  newRobot?: boolean;
+}
+
+export interface ReplayRobot {
+  chassisId: string;
+  torsoId: string;
+  /** The pilot's talent ids (PilotTalent.json); default none. */
+  talents?: readonly string[];
+}
+
+/** The 2026-12-04 robot: Tyr legs, Pursuer torso. */
+export const TYR_PURSUER: ReplayRobot = {
+  chassisId: 'BP_Module_Tyr_Chassis.0',
+  torsoId: 'BP_Module_Pursuer_Torso.0',
+};
+
 export interface ReplayOptions {
+  /** Whole quarter turns added to the take's yaw (default 0): a view track
+   * read from a match map's lines knows the yaw modulo 90 degrees only
+   * (fr_yaw_mod90.py); the spawn pin or a fit picks the multiple. */
+  yawTurns?: number;
+  /** Called after each game frame's update (probes and fits). */
+  onFrame?: (f: number, session: MovementSession) => void;
+  /** Frames to replay (default the whole take). */
+  frames?: number;
+  /** Default TYR_PURSUER. */
+  robot?: ReplayRobot;
+  /** Default the Firing Range's "Firing Range" start. */
+  start?: ReplayStart;
+  /** What the focus may pick (default the lane dummies on the Firing Range,
+   * none elsewhere). */
+  targets?: Vec3[];
   /** Press the dash on the HUD's dash frames (for 6 frames) in place of the
    * overlay's Shift. */
   dashOnHud?: boolean;
@@ -177,25 +239,38 @@ export function replay(
   take: ExactTake,
   options: ReplayOptions = {}
 ): ReplayResult {
-  const { world, spawn, yaw } = firingRangeStart();
+  const start: ReplayStart = options.start ?? {
+    ...firingRangeStart(),
+    mapId: 'FiringRange',
+  };
+  const { world, spawn, yaw } = start;
+  const robot = options.robot ?? TYR_PURSUER;
+  const targets =
+    options.targets ?? (start.mapId === 'FiringRange' ? LANE_TARGETS : []);
   const s = driveSession({
     world,
-    chassisId: 'BP_Module_Tyr_Chassis.0',
-    torsoId: 'BP_Module_Pursuer_Torso.0',
+    chassisId: robot.chassisId,
+    torsoId: robot.torsoId,
+    talents: robot.talents,
     spawn,
     spawnYaw: yaw,
-    mapId: 'FiringRange',
+    mapId: start.mapId,
     cameraRig: 'side',
   });
   const look = (f: number) => {
     const [p, y] = take.view[Math.max(0, Math.min(f, take.view.length - 1))];
-    return { viewPitch: p, viewYaw: 90 - y };
+    return { viewPitch: p, viewYaw: 90 - y + 90 * (options.yawTurns ?? 0) };
   };
   // Settle on the floor before the take, looking as at its first frame.
   for (let i = 0; i < 180; i++) {
     s.robot.fuel.value = s.robot.fuel.maxValue;
     s.update(1 / 60, { ...NO_INPUT, ...look(0) });
   }
+  if (start.velocity) {
+    s.movement.velocity = { ...start.velocity };
+    if (start.velocity.z !== 0) s.movement.setMovementMode('falling');
+  }
+  if (start.newRobot === false) s.movement.params.gravityScale = 1;
   const gravityAtStart = s.movement.params.gravityScale;
   const down = (k: string, f: number) =>
     (take.keys[k] ?? []).some(([a, b]) => f - KEY_LAG >= a && f - KEY_LAG <= b);
@@ -219,12 +294,13 @@ export function replay(
   let jet = s.robot.jetpack.state;
   let active = s.robot.dash.isActive;
   const y0 = s.movement.location.y;
-  for (let f = 0; f < take.view.length; f++) {
+  const frames = Math.min(take.view.length, options.frames ?? Infinity);
+  for (let f = 0; f < frames; f++) {
     // Focus: chosen with the view FOCUS_DELAY frames back.
     const cam = cams[f - FOCUS_DELAY];
     if (cam) {
       // Line of sight: the camera to the target's root, through the map.
-      const d = LANE_TARGETS.map((t) =>
+      const d = targets.map((t) =>
         world.lineTrace(cam.location, t) ? Infinity : screenDistance(cam, t)
       );
       if (target >= 0 && d[target] >= KEEP) target = -1;
@@ -233,7 +309,7 @@ export function replay(
         if (d[best] < ACQUIRE) target = best;
       }
     }
-    s.focus = target >= 0 ? LANE_TARGETS[target] : null;
+    s.focus = target >= 0 ? targets[target] : null;
     const last = cams[f - 1];
     if (options.aimAlongView && last) {
       const v = look(f);
@@ -256,7 +332,9 @@ export function replay(
             return f >= b && f < b + 6;
           })
         : down('Shift', f),
+      repulsor: down('E', f),
     });
+    options.onFrame?.(f, s);
     cams[f] = s.lastCamera!;
     out.camera.push(s.lastCamera!.location);
     if (s.robot.dash.isActive && !active) out.dashes.push(f);
