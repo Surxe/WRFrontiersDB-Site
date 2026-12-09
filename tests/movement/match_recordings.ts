@@ -199,6 +199,38 @@ describe(`${SIREN_REPRAMP}, exact inputs`, () => {
     expect(run.jumps[2]).toBe(846);
   });
 
+  // The HUD between the Repulsor and the jump, read frame by frame on Linux
+  // around the robot (the Windows OCR missed them; ramp-jump-linux-
+  // 2026-12-08.md section 7). Each is a sample-and-hold of the speed over
+  // the 5 frames before it, like every readout here.
+  const AFTER_PUSH: [number, number][] = [
+    [830, 421],
+    [837, 414],
+    [843, 399],
+  ];
+
+  // 837 and 843 lie inside their hold windows (the ramp braking, 2.4 km/h a
+  // frame from the touchdown at 832, is the game's). Read at a fixed frame
+  // they looked like a touchdown 3 to 4 frames later; inside the hold they
+  // need none (findings/repulsor-reread-2026-12-08.md).
+  it('brakes on the ramp as the readouts show (837 and 843 in their hold windows)', () => {
+    const { run } = sirenRepRamp();
+    for (const [f, v] of AFTER_PUSH.slice(1))
+      expect(readoutError(run.kmh, f, v)).toBe(0);
+  });
+
+  // Known gap (rules/abilities/known_gaps.ts): 421 against 415 at 830. The
+  // dash's speed before the push (171 km/h at 823; the HUD's 143 at 813 is
+  // the sim's) and the push (245 km/h level, 34 up) are already in line, so
+  // no aim or direction gives more than 416. The push's code was re-read end to end and matches
+  // the port; a push x1.015 would give 419 to 420, but nothing in the code
+  // supports it (D15), and from the crest start it would leave the ramp at
+  // 374 where the game reads 365.
+  it.fails("leaves the Repulsor at the game's speed (421 at 830, inside the hold)", () => {
+    const { run } = sirenRepRamp();
+    expect(Math.abs(readoutError(run.kmh, 830, 421))).toBeLessThan(1);
+  });
+
   // From this start the jump frame's falling move meets the ramp's 30-degree
   // plane and leaves at 329 km/h ((-79, +46) m/s); the game leaves at 365 to
   // 376. See the crest describe below: the game jumped with its capsule on

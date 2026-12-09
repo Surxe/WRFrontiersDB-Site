@@ -464,11 +464,16 @@ describe('gravity scale of a new robot (Loki)', () => {
  * 30 frames early.
  */
 describe('repulsor off the spawn (Artemis)', () => {
-  /** Range growth, m/s, between game frames (the readout, OCR). */
+  /** Range growth, m/s, between game frames: the readout held at each
+   * frame (it refreshes every 5 frames, in whole metres), from
+   * findings/data/repulsor-2026-11-29-range.csv. Corrected 2026-12-08: the
+   * finding had 63.6 and 39.0 for the middle two (findings/repulsor-reread-
+   * 2026-12-08.md). The sim's 66.0 and 62.0 sit either side of them, within
+   * the readout's precision (+-1 m over 39 m is 2.6 %). */
   const RECORDED: [number, number, number][] = [
     [165, 200, 66.9],
-    [200, 300, 63.6],
-    [300, 400, 39.0],
+    [200, 300, 60.6],
+    [300, 400, 42.0],
     [400, 475, 17.6],
   ];
   const FIRE = 152;

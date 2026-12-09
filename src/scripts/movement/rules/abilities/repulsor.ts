@@ -34,6 +34,29 @@
  * and cooldown are not applied: the gear is always ready (Ethan,
  * 2026-12-07). Where it ticks among the robot's abilities is unread: after
  * the chassis's (robot_character.ts).
+ *
+ * Re-read 2026-12-08 (findings/repulsor-reread-2026-12-08.md), nothing to
+ * change:
+ * - `USSpawnProjectileAbility_OnActions` builds its own state machine
+ *   (vtable `+0x380`, `0x145324c30`). Its Targeting state exists only with
+ *   a `ConfirmationAction` (`+0x450`), which the Repulsor leaves unset, so
+ *   the path is the base one: Idle -4-> Cast -7-> Active. The Active state
+ *   is the base `FSActiveState` (vtable `0x149077f50`, entry `0x1452f36a0`
+ *   -> `0x1452cefe0`, DoActivate), with the SpawnAction started after it.
+ *   The kickback fires in the update of the press.
+ * - The level scale's scaler is the ability's `+0x2d8` (`0x1452e1dd0`), a
+ *   plain `SAbilityScaler` (`0x145522f40` is the only slot `0x2f8` in the
+ *   build); `GetPrimaryParameter` is `vfunc 0x2f8(Level)`.
+ * - `ApplyAccumulatedForces` (`0x14557ae90`) also hands the pending
+ *   impulse to the chassis's anim instance (`SBaseChassisAnimInstance`,
+ *   slot `0x418`): animation only. `Mass` has no other writer.
+ * - Nothing here holds `WalkingModeBlockers` but the Jump Jet: the setter
+ *   `0x1455a3cc0`'s other callers are `SPullingMovementAbilityAction`,
+ *   `SGrapplingAbility`, the Pneumatic Vault and two classes with vtables
+ *   `0x148e29ef0` and `0x148e84968`, none of them this gear (vtable
+ *   `0x148f86050`), the dash or the base ability.
+ * Known gap (abilities/known_gaps.ts): MATCH-Terminus-repramp-Siren-13-1
+ * reads 421 km/h at 830 against the sim's 415.
  */
 import { f32, isZero, sub, vec, type Vec3 } from '../../math/vec';
 import type { RepulsorData } from '../../data/repulsor_ability';
