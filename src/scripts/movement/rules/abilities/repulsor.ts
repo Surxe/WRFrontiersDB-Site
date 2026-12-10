@@ -57,6 +57,12 @@
  *   `0x148f86050`), the dash or the base ability.
  * Known gap (abilities/known_gaps.ts): MATCH-Terminus-repramp-Siren-13-1
  * reads 421 km/h at 830 against the sim's 415.
+ *
+ * Measured 2026-12-10 on the Firing Range with the same robot
+ * (tests/movement/repulsor_recordings.ts, findings/repulsor-ramp-linux-
+ * 2026-12-10.md): the push after an air dash and from rest matches this
+ * port (0.1 to 0.4 km/h; the range readout to 0.1 m for 3 s), and it acts
+ * KEY_LAG (2) frames after the press, the key log's.
  */
 import { f32, isZero, sub, vec, type Vec3 } from '../../math/vec';
 import type { RepulsorData } from '../../data/repulsor_ability';

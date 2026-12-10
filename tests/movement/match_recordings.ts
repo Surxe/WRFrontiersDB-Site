@@ -225,7 +225,10 @@ describe(`${SIREN_REPRAMP}, exact inputs`, () => {
   // no aim or direction gives more than 416. The push's code was re-read end to end and matches
   // the port; a push x1.015 would give 419 to 420, but nothing in the code
   // supports it (D15), and from the crest start it would leave the ramp at
-  // 374 where the game reads 365.
+  // 374 where the game reads 365. The Firing Range takes of 2026-12-10
+  // (repulsor_recordings.ts) rule out the push and its timing: the same
+  // robot leaves an air dash's push at the sim's speed to 0.4 km/h, and the
+  // push acts KEY_LAG frames after the press.
   it.fails("leaves the Repulsor at the game's speed (421 at 830, inside the hold)", () => {
     const { run } = sirenRepRamp();
     expect(Math.abs(readoutError(run.kmh, 830, 421))).toBeLessThan(1);

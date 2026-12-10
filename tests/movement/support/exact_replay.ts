@@ -46,7 +46,7 @@ import {
 } from '../../../src/scripts/movement/math/vec';
 import type { MovementSession } from '../../../src/scripts/movement/session';
 import { driveSession } from './drive_session';
-import { firingRangeStart } from './map_world';
+import { aimWorldWithout, firingRangeStart, MAPS } from './map_world';
 
 export interface ExactTake {
   take: string;
@@ -233,7 +233,22 @@ export interface ReplayOptions {
   /** A contrast, not the game: the aim converges 2 km out along the view
    * every frame, so each dash goes along the crosshair. */
   aimAlongView?: boolean;
+  /**
+   * The aim trace passes the map's boundary walls (colliders flagged
+   * `boundary`), as the game's range readout does on the Firing Range
+   * (TECH-reppush-Siren-13-1/-2, 2026-12-10: 403 and 426 m through the west
+   * boundary, where the sim's trace stops at 76 to 79 m;
+   * findings/repulsor-ramp-linux-2026-12-10.md). The game's trace channel
+   * is unread (camera/known_gaps.ts), so this is a test option, not a port.
+   * The movement still collides with every collider. The map's default
+   * mode.
+   */
+  aimThroughBoundary?: boolean;
+  /** Frames to move a key's runs by (e.g. `{ E: -1 }`): timing fits. */
+  keyShift?: Record<string, number>;
 }
+
+const aimWorlds = new Map<string, ReturnType<typeof aimWorldWithout>>();
 
 export function replay(
   take: ExactTake,
@@ -261,6 +276,29 @@ export function replay(
     const [p, y] = take.view[Math.max(0, Math.min(f, take.view.length - 1))];
     return { viewPitch: p, viewYaw: 90 - y + 90 * (options.yawTurns ?? 0) };
   };
+  if (options.aimThroughBoundary) {
+    if (!aimWorlds.has(start.mapId)) {
+      const map = MAPS.find((m) => m.id === start.mapId);
+      if (!map) throw new Error(`no ${start.mapId} in Objects/Map.json`);
+      aimWorlds.set(start.mapId, aimWorldWithout(map, ['boundary']));
+    }
+    const aimWorld = aimWorlds.get(start.mapId)!;
+    // Only the session's aim trace sees the world without the boundary.
+    const t = s as unknown as {
+      options: { collision: unknown };
+      traceAim: (input: unknown) => void;
+    };
+    const trace = t.traceAim.bind(s);
+    t.traceAim = (input) => {
+      const all = t.options.collision;
+      t.options.collision = aimWorld;
+      try {
+        trace(input);
+      } finally {
+        t.options.collision = all;
+      }
+    };
+  }
   // Settle on the floor before the take, looking as at its first frame.
   for (let i = 0; i < 180; i++) {
     s.robot.fuel.value = s.robot.fuel.maxValue;
@@ -272,8 +310,10 @@ export function replay(
   }
   if (start.newRobot === false) s.movement.params.gravityScale = 1;
   const gravityAtStart = s.movement.params.gravityScale;
-  const down = (k: string, f: number) =>
-    (take.keys[k] ?? []).some(([a, b]) => f - KEY_LAG >= a && f - KEY_LAG <= b);
+  const down = (k: string, f: number) => {
+    const g = f - KEY_LAG - (options.keyShift?.[k] ?? 0);
+    return (take.keys[k] ?? []).some(([a, b]) => g >= a && g <= b);
+  };
   const cams: CameraPlacement[] = [];
   const out: ReplayResult = {
     session: s,

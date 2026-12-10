@@ -77,6 +77,44 @@ export function loadMap(
   return { world, mode: chosen, spawns, starts };
 }
 
+/**
+ * The map's collision without the colliders carrying any of `flags` (names
+ * from the file's FLAG table, e.g. 'boundary'), for the replays' aim trace
+ * only (exact_replay.ts `aimThroughBoundary`): the 2026-12-10 Firing Range
+ * takes read the crosshair range through the map's boundary walls
+ * (findings/repulsor-ramp-linux-2026-12-10.md). The movement keeps every
+ * collider.
+ */
+export function aimWorldWithout(
+  map: MapEntry,
+  flags: string[],
+  mode?: string | null,
+  lighting: string | null = null
+): ExactCollisionWorld {
+  const bytes = fs.readFileSync(path.join(DATA, map.files.collision!));
+  const file = parseCollisionFile(
+    bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
+  );
+  const chosen = mode === undefined ? (map.modes[0]?.id ?? null) : mode;
+  const { set } = collidersFromFile(file, { mode: chosen, lighting });
+  let mask = 0;
+  for (const name of flags) {
+    const bit = (file.flags as unknown as Record<string, number>)[name];
+    if (bit === undefined) throw new Error(`collision file: no flag ${name}`);
+    mask |= bit;
+  }
+  const keep = <T extends { info: { flags: number } }>(a: T[]) =>
+    a.filter((c) => (c.info.flags & mask) === 0);
+  return new ExactCollisionWorld({
+    boxes: keep(set.boxes),
+    spheres: keep(set.spheres),
+    capsules: keep(set.capsules),
+    hulls: keep(set.hulls),
+    meshes: keep(set.meshes),
+    heightfields: keep(set.heightfields),
+  });
+}
+
 /** The spawn the Firing Range recordings start from (2026-11-29 on): the
  * player start labelled "Firing Range", in front of the lane's 0 m mark,
  * facing east on the map. */
