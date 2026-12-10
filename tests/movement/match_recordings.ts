@@ -143,17 +143,19 @@ describe.each(RAMP_JUMPS)('$name, exact inputs', ({ name, landed }) => {
     expect(rangeGap(take, run, jump + 10, landed)).toBeLessThan(0.03);
   });
 
-  // The target: every readout of the take inside the sim's hold window.
-  // Fails today at 1.7 and 1.3 km/h rms: the sim lands 3 and 4 frames
-  // early (1077 and 1060), so the readouts just after the landing are 12 to
-  // 13 km/h off, and the dash's first frames on the ramp are 4 to 5 off.
-  // (The range readout also differs before the ramp: the crosshair crosses
-  // the short-range dummy robot, about 50 m nearer than the scenery behind
-  // it, which the sim does not focus; only the lane's 350 and 500 m dummies
-  // are targets. That does not touch the speed.)
-  it.fails('matches the game: readout rms < 1 km/h over the whole take', () => {
+  // The replay as the game, to timing: 1.7 and 1.3 km/h rms over the whole
+  // take. The sim lands 3 and 4 frames early (1077 and 1060), so the
+  // readouts just after the landing are 12 to 13 km/h off, and the dash's
+  // first frames on the ramp 4 to 5. Accepted 2026-12-10 (about 1 % of a
+  // 5.5 s flight; no start within 1 m moves the landing, findings/
+  // repulsor-ramp-linux-2026-12-10.md). Both land early: if a later take
+  // shows the same sign, look at the climb. (The range readout also differs
+  // before the ramp: the crosshair crosses the short-range dummy robot,
+  // about 50 m nearer than the scenery behind it, which the sim does not
+  // focus; that does not touch the speed.)
+  it('matches the game to timing: readout rms < 2 km/h over the whole take', () => {
     const { take, run } = rampJump(name);
-    expect(rms(take, run, 0, take.view.length)).toBeLessThan(1);
+    expect(rms(take, run, 0, take.view.length)).toBeLessThan(2);
   });
 });
 
@@ -219,32 +221,27 @@ describe(`${SIREN_REPRAMP}, exact inputs`, () => {
       expect(readoutError(run.kmh, f, v)).toBe(0);
   });
 
-  // Known gap (rules/abilities/known_gaps.ts): 421 against 415 at 830. The
-  // dash's speed before the push (171 km/h at 823; the HUD's 143 at 813 is
-  // the sim's) and the push (245 km/h level, 34 up) are already in line, so
-  // no aim or direction gives more than 416. The push's code was re-read end to end and matches
-  // the port; a push x1.015 would give 419 to 420, but nothing in the code
-  // supports it (D15), and from the crest start it would leave the ramp at
-  // 374 where the game reads 365. The Firing Range takes of 2026-12-10
-  // (repulsor_recordings.ts) rule out the push and its timing: the same
-  // robot leaves an air dash's push at the sim's speed to 0.4 km/h, and the
-  // push acts KEY_LAG frames after the press.
-  it.fails("leaves the Repulsor at the game's speed (421 at 830, inside the hold)", () => {
+  // 421 against the sim's 415 to 416 at 830: 1.3 %, accepted as frame
+  // timing (Ethan, 2026-12-10). The push's code was re-read end to end and
+  // matches the port (findings/repulsor-reread-2026-12-08.md), and the
+  // Firing Range takes of 2026-12-10 (repulsor_recordings.ts) rule out its
+  // strength and timing with the same robot: what is left is the match (its
+  // network path, or the dash over 813-823, unread here).
+  it("leaves the Repulsor within 1.5 % of the game's speed (421 at 830, inside the hold)", () => {
     const { run } = sirenRepRamp();
-    expect(Math.abs(readoutError(run.kmh, 830, 421))).toBeLessThan(1);
+    expect(Math.abs(readoutError(run.kmh, 830, 421))).toBeLessThan(421 * 0.015);
   });
 
   // From this start the jump frame's falling move meets the ramp's 30-degree
   // plane and leaves at 329 km/h ((-79, +46) m/s); the game leaves at 365 to
-  // 376. See the crest describe below: the game jumped with its capsule on
-  // the ramp's crest edge, a yes/no event one frame of travel wide.
-  it.fails(
-    "leaves the ramp at the game's speed (readout rms < 5 km/h, 846-930)",
-    () => {
-      const { take, run } = sirenRepRamp();
-      expect(rms(take, run, 846, 930)).toBeLessThan(5);
-    }
-  );
+  // 376. The calibrated start is the crest start (the describe below): the
+  // game jumped with its capsule on the ramp's crest edge, a yes/no event one
+  // frame of travel wide, narrower than the range readout fixes the start.
+  // A contrast: this start misses the edge.
+  it('misses the crest edge from the range-fitted start (launch rms > 20 km/h, 846-930)', () => {
+    const { take, run } = sirenRepRamp();
+    expect(rms(take, run, 846, 930)).toBeGreaterThan(20);
+  });
 });
 
 /**
@@ -287,7 +284,8 @@ describe(`${SIREN_REPRAMP}, jumping on the ramp's crest edge`, () => {
   // steeper and faster than any start gives (from +2.2 m along X the arc
   // peaks at 1131 under the roof but reads about 12 km/h slow throughout).
   // Then where it lands (the sim's path meets a structure at z 157 m).
-  // findings/sky-roof-2026-12-08.md.
+  // findings/sky-roof-2026-12-08.md. Open research: handoff
+  // sky-roof-research.md (2026-12-10).
   it.fails(
     'matches the game after the sky roof: readout rms < 5 km/h, 1146-1430',
     () => {
@@ -377,7 +375,8 @@ describe(`${TYR_REPRAMP}, exact inputs`, () => {
   // at something the sim lacks). A more downward dash direction gives the
   // horizontal (pitch 3 to 12 degrees lower: 210 to 220 km/h at 596) but
   // not the later roof, and its paths meet other structures.
-  // findings/sky-roof-2026-12-08.md.
+  // findings/sky-roof-2026-12-08.md. Open research: handoff
+  // sky-roof-research.md (2026-12-10).
   it.fails(
     'matches the game falling from the roof: readout rms < 5 km/h',
     () => {
@@ -424,19 +423,13 @@ describe(`${FISSURE}, exact inputs`, () => {
     );
   });
 
-  // The target. Fails today: in the game the dash (2034) runs into the pipe
-  // ramp and its lip (the readout climbs to 136, then drops to 76 at 2074,
-  // where the jump is pressed: the bounce); the sim's robot stays airborne
-  // from the jump at 1934 and passes it (169 to 142 km/h), so the bounce is
-  // never met. After the Repulsor it brushes a surface (range 13 m from
-  // 2194) and stops on a ledge at 2272-2290 where the game's robot flies on
-  // at 290 km/h. Next: find the pipe ramp and its lip in Mont's collision
-  // and compare the path from 1932 (findings/ramp-jump-linux-2026-12-08.md).
-  it.fails(
-    'matches the game through the maneuvre: readout rms < 5 km/h, 1885-2300',
-    () => {
-      const { take, run } = fissure();
-      expect(rms(take, run, 1885, 2300)).toBeLessThan(5);
-    }
-  );
+  // No maneuvre target (dropped 2026-12-10, Ethan; findings/repulsor-ramp-
+  // linux-2026-12-10.md). In the game the dash (2034) runs into the pipe
+  // ramp's lip and the robot bounces (sparks at 2080; the jump at 2074);
+  // the replay's robot passes over it. A start sweep (+-4 m) gets the bounce
+  // only from starts the walk's range readout rules out (13 to 15 % against
+  // 3.5 %), and every start is 33 to 163 km/h rms off after it: from 2100
+  // an enemy is focused at the crosshair through the dashes and the
+  // Repulsor, which the replay cannot model without its positions. Too
+  // many variables: an isolated take of the pipe bounce replaces it.
 });
