@@ -246,6 +246,33 @@ export interface ReplayOptions {
   aimThroughBoundary?: boolean;
   /** Frames to move a key's runs by (e.g. `{ E: -1 }`): timing fits. */
   keyShift?: Record<string, number>;
+  /**
+   * An enemy the recording shows focused (its red name and marker by the
+   * crosshair, the range readout on it), which the replay has no robot for:
+   * on frames `from` to `to` the focus is a point along the view at the
+   * range readout's distance (`range`: [frame, m], interpolated, held at the
+   * ends). Read from the video, not fitted. The aim then converges to that
+   * distance as the port does for any focused actor (camera/aim_trace.ts).
+   */
+  focusRead?: { from: number; to: number; range: [number, number][] };
+  /**
+   * A place calibration in mid-take: the capsule moved by `by` (m, world
+   * axes) before frame `frame`'s update. For drift no readout fixes, e.g.
+   * across the view after a yes/no contact (the range readout fixes only
+   * the distance along the view). A test option, not the game.
+   */
+  nudge?: { frame: number; by: [number, number, number] };
+}
+
+/** The range read at frame f: linear between reads, held at the ends. */
+function rangeAt(reads: [number, number][], f: number): number {
+  if (f <= reads[0][0]) return reads[0][1];
+  for (let i = 1; i < reads.length; i++) {
+    const [a, ra] = reads[i - 1];
+    const [b, rb] = reads[i];
+    if (f <= b) return ra + ((rb - ra) * (f - a)) / (b - a);
+  }
+  return reads[reads.length - 1][1];
 }
 
 const aimWorlds = new Map<string, ReturnType<typeof aimWorldWithout>>();
@@ -349,7 +376,25 @@ export function replay(
         if (d[best] < ACQUIRE) target = best;
       }
     }
+    if (options.nudge && f === options.nudge.frame) {
+      const [x, y, z] = options.nudge.by;
+      const l = s.movement.location;
+      s.movement.location = {
+        x: l.x + x * 100,
+        y: l.y + y * 100,
+        z: l.z + z * 100,
+      };
+    }
     s.focus = target >= 0 ? targets[target] : null;
+    const read = options.focusRead;
+    if (read && f >= read.from && f <= read.to) {
+      const v = look(f);
+      s.focus = addScaled(
+        s.movement.location,
+        viewForward({ pitch: v.viewPitch, yaw: v.viewYaw }),
+        rangeAt(read.range, f) * 100
+      );
+    }
     const last = cams[f - 1];
     if (options.aimAlongView && last) {
       const v = look(f);
