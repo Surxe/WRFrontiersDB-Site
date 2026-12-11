@@ -10,7 +10,12 @@
  *    rest of `d`, `t + cot(MaxCameraAngleDegrees3P) perp` along the ray
  *    (`0x14568ddf0` sets +0x110; 60 degrees from the SCharacter
  *    constructor). `eyes` is the root plus BaseEyeHeight.
- * 3. A line trace from there to 200000 cm along the view.
+ * 3. A line trace from there to 200000 cm along the view, on the Visibility
+ *    channel (`ConvertToCollisionChannel(TraceTypeQuery1)`, simple geometry,
+ *    the default response container; findings/aim-trace-boundary-2026-12-10.md):
+ *    colliders that ignore Visibility (the Firing Range's boundary, the
+ *    InvisibleWall volumes) do not stop it; the export's Visibility-only
+ *    colliders do.
  * 4. A hit gives its ImpactPoint; a miss gives the end point.
  * 5. With a focused actor the point moves along start -> point to that
  *    actor's distance from the start (`0x145683be0`,
@@ -21,8 +26,8 @@
  *
  * Not ported, known gaps (camera/known_gaps.ts): choosing the focused actor
  * (findings/focus-target-2026-12-02.md; none in drive mode), the artillery camera's longer trace,
- * the optional extra rotation, the trace channel (the collision world is
- * what a robot's capsule blocks on).
+ * the optional extra rotation, actors in the ignore set beyond the own robot
+ * (robots, drones and destructibles are not in the world).
  */
 import type { CollisionWorld } from '../collision/world';
 import {
@@ -69,7 +74,7 @@ export function traceAim(
   const perp = Math.sqrt(Math.max(0, dot(d, d) - t * t));
   const start = addScaled(cameraLocation, forward, t + START_FACTOR * perp);
   const end = addScaled(cameraLocation, forward, AIM_TRACE_LENGTH);
-  const hit = collision.lineTrace(start, end);
+  const hit = collision.lineTrace(start, end, 'visibility');
   const traced = hit ? hit.impactPoint : end;
   const point = focus
     ? addScaled(start, safeNormal(sub(traced, start)), size(sub(focus, start)))

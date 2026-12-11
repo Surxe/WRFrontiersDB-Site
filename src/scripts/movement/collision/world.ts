@@ -59,6 +59,15 @@ export interface QueryStats {
   ms: number;
 }
 
+/**
+ * The channel a line trace runs on. Sweeps and overlaps are always the
+ * robot capsule's (`pawn`).
+ * - `pawn`: what a robot's capsule blocks on (the movement's floor traces).
+ * - `visibility`: ECC_Visibility, the crosshair's aim trace
+ *   (STargetComponent::CalculateTarget, findings/aim-trace-boundary-2026-12-10.md).
+ */
+export type TraceChannel = 'pawn' | 'visibility';
+
 export interface CollisionWorld {
   /** Sweep `capsule` from `start` to `end`; null when nothing blocks. */
   sweepCapsule(
@@ -67,8 +76,9 @@ export interface CollisionWorld {
     capsule: Capsule,
     options?: SweepOptions
   ): QueryHit | null;
-  /** Trace a ray from `start` to `end`; null when nothing blocks. */
-  lineTrace(start: Vec3, end: Vec3): QueryHit | null;
+  /** Trace a ray from `start` to `end` on `channel` (default `pawn`); null
+   * when nothing blocks. */
+  lineTrace(start: Vec3, end: Vec3, channel?: TraceChannel): QueryHit | null;
   /** Whether `capsule` at `position` overlaps anything. */
   overlapCapsule(position: Vec3, capsule: Capsule): boolean;
   /** Counters since the last call (and reset them). */

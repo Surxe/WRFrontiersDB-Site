@@ -34,6 +34,7 @@ import {
   type ReplayRobot,
 } from './support/exact_replay';
 import { matchStart } from './support/map_world';
+import { sceneryRangeTests, type SceneryWindow } from './support/scenery_range';
 import {
   FRONTLINER,
   GEAR_HACKER,
@@ -494,3 +495,87 @@ describe(`${FISSURE}, exact inputs`, () => {
   // Repulsor, which the replay cannot model without its positions. Too
   // many variables: an isolated take of the pipe bounce replaces it.
 });
+
+// -------------------------------------------- the range readout on scenery
+
+/**
+ * Where the crosshair rests on scenery with nothing focused
+ * (support/scenery_range.ts; findings/aim-trace-boundary-2026-12-10.md).
+ * Left out, by take:
+ * - ramp jumps: the start (the 1000 m and short-range dummies, focused);
+ *   take 1's 837-858 and 921-948, the crosshair on a block's top edge (the
+ *   game reads the block at 60 and 30 m, the sim what is behind it at 470
+ *   and 440 m: a fraction of a degree apart);
+ * - Terminus: the first 130 frames (the countdown: the game reads 200 m,
+ *   InitialTargetDistance, before its first trace; the sim traces from the
+ *   first frame); Siren's 345-399, a teammate in line with the crosshair
+ *   (191 m against the sim's 181); everything after the ramp's launch
+ *   (Siren from 880, Tyr from 504: the flights under the sky roof, open
+ *   research, handoff/sky-roof-research.md; there the old sim read 0 m
+ *   with its camera inside the ceiling slab, now 660 to 930 m against the
+ *   game's 590 to 765);
+ * - Fissure: 562-673 and 887-902, a teammate under the crosshair; from
+ *   1100 the replay leaves the game's path (the pipe bounce, above).
+ */
+const MATCH_SCENERY: [
+  string,
+  () => { take: ExactTake; run: ReplayResult },
+  SceneryWindow[],
+][] = [
+  [
+    'TECH-rampjump-Siren-13-1',
+    () => rampJump('TECH-rampjump-Siren-13-1'),
+    [
+      { from: 420, to: 540 },
+      { from: 606, to: 666 },
+      { from: 675, to: 825 },
+      { from: 960, to: 1149 },
+    ],
+  ],
+  [
+    'TECH-rampjump-Siren-13-2',
+    () => rampJump('TECH-rampjump-Siren-13-2'),
+    [
+      { from: 387, to: 639 },
+      { from: 657, to: 825 },
+      { from: 843, to: 900 },
+      { from: 924, to: 1155 },
+    ],
+  ],
+  [
+    SIREN_REPRAMP,
+    sirenRepRamp,
+    [
+      { from: 150, to: 219 },
+      { from: 237, to: 336 },
+      { from: 408, to: 786 },
+    ],
+  ],
+  [
+    TYR_REPRAMP,
+    tyrRepRamp,
+    [
+      { from: 162, to: 264 },
+      { from: 288, to: 318 },
+      { from: 378, to: 390 },
+      { from: 432, to: 450 },
+      { from: 477, to: 498 },
+    ],
+  ],
+  [
+    FISSURE,
+    fissure,
+    [
+      { from: 686, to: 767 },
+      { from: 776, to: 863 },
+      { from: 992, to: 1013 },
+    ],
+  ],
+];
+
+describe.each(MATCH_SCENERY)(
+  '%s, the range readout on scenery',
+  (_name, run, windows) => {
+    sceneryRangeTests(run, windows);
+  }
+);

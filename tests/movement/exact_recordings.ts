@@ -31,6 +31,7 @@ import {
   type ReplayStart,
 } from './support/exact_replay';
 import { firingRangeStart } from './support/map_world';
+import { sceneryRangeTests, type SceneryWindow } from './support/scenery_range';
 import { vec } from '../../src/scripts/movement/math/vec';
 
 const TAKES = ['WAVENT-Tyr-max-2', 'WAVENT-Tyr-max-3', 'WAVENT-Tyr-max-4'];
@@ -145,6 +146,67 @@ describe.each(TAKES)('%s, where the dashes go', (name) => {
     expect(h.length).toBeGreaterThan(1);
     for (const { game, sim } of h) expect(Math.abs(sim - game)).toBeLessThan(3);
   });
+});
+
+// The range readout where the crosshair rests on scenery with nothing
+// focused (support/scenery_range.ts; findings/aim-trace-boundary-2026-12-10.md):
+// the lane's floor and walls through the chain, the far end after it. Before
+// each window the readout follows the 500 m dummy (focused). The floor seen
+// at 30 to 60 m is a grazing view: a metre of the robot's place along the
+// lane, or of its height, is a metre or more of range.
+const SCENERY: Record<string, SceneryWindow[]> = {
+  'WAVENT-Tyr-max-2': [
+    { from: 675, to: 798 },
+    { from: 837, to: 951 },
+    {
+      from: 984,
+      to: 1125,
+      max: 3.5,
+      why: 'the floor at 40 to 60 m late in the walk: the sim reads 3 m short (6 %), the place drifted that far along the lane',
+    },
+    { from: 1164, to: 1251 },
+    { from: 1263, to: 1290 },
+    { from: 1299, to: 1308 },
+  ],
+  'WAVENT-Tyr-max-3': [
+    { from: 480, to: 579 },
+    { from: 630, to: 732 },
+    { from: 762, to: 783 },
+    { from: 795, to: 846 },
+    { from: 912, to: 927 },
+    { from: 939, to: 1011 },
+    {
+      from: 1050,
+      to: 1170,
+      max: 2,
+      why: 'the floor at 40 to 57 m late in the walk: 1.6 m (3.5 %), place drift',
+    },
+    { from: 1368, to: 1410 },
+  ],
+  'WAVENT-Tyr-max-4': [
+    { from: 483, to: 576 },
+    { from: 606, to: 681 },
+    {
+      from: 753,
+      to: 807,
+      max: 5,
+      why: 'the floor at 40 to 60 m after the 200 m lip launch (657): 4.3 m (8 %); the calibrated start fits the peaks, not the height and place after the launch',
+    },
+    {
+      from: 816,
+      to: 825,
+      max: 4.5,
+      why: 'as 753-807: 3.7 m at 33 m',
+    },
+    { from: 840, to: 891 },
+    { from: 921, to: 1032 },
+    { from: 1071, to: 1182 },
+    { from: 1281, to: 1368 },
+  ],
+};
+
+describe.each(TAKES)('%s, the range readout on scenery', (name) => {
+  sceneryRangeTests(() => get(name), SCENERY[name]);
 });
 
 describe('exact replays: a dash along the crosshair is not the game', () => {

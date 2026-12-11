@@ -11,7 +11,11 @@
  * - moving (SMovingPlatform): loaded at its exported start position, a
  *   known gap (D20);
  * - double_sided (bit 32): the triangle mesh blocks from both sides;
- *   without it a complex-as-simple mesh is one-sided.
+ *   without it a complex-as-simple mesh is one-sided;
+ * - visibility_ignore, visibility_only: the channels it blocks
+ *   (ColliderInfo.channels). The movement's queries skip a visibility_only
+ *   collider, the aim trace (Visibility) a visibility_ignore one
+ *   (findings/aim-trace-boundary-2026-12-10.md).
  */
 import {
   META_FLAGS,
@@ -31,6 +35,9 @@ import {
   type HullBody,
   type Quat,
   type V3,
+  CHANNEL_ALL,
+  CHANNEL_PAWN,
+  CHANNEL_VISIBILITY,
 } from './exact/colliders';
 
 export interface LoadedColliders {
@@ -66,7 +73,13 @@ export function collidersFromFile(
     const source = file.sources[m[i * META_WIDTH + META_SOURCE]];
     if (source === undefined)
       throw new Error(`collision file: source index out of range`);
-    return { source, flags };
+    const channels =
+      flags & file.flags.visibility_only
+        ? CHANNEL_VISIBILITY
+        : flags & file.flags.visibility_ignore
+          ? CHANNEL_PAWN
+          : CHANNEL_ALL;
+    return { source, flags, channels };
   };
 
   {

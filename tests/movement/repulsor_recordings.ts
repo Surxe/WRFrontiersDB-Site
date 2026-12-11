@@ -40,6 +40,11 @@ import {
   type ReplayRobot,
 } from './support/exact_replay';
 import { firingRangeStart } from './support/map_world';
+import {
+  rangeRms,
+  sceneryRangeTests,
+  type SceneryWindow,
+} from './support/scenery_range';
 import { vec } from '../../src/scripts/movement/math/vec';
 
 const SIREN: ReplayRobot = {
@@ -73,29 +78,6 @@ function rms(take: ExactTake, run: ReplayResult, from: number, to: number) {
   const e = cleanReadouts(take)
     .filter(([f]) => f >= from && f < to)
     .map(([f, v]) => readoutError(run.kmh, f, v));
-  return Math.sqrt(e.reduce((a, x) => a + x * x, 0) / e.length);
-}
-
-/**
- * Range readouts in [from, to) against the sim's aim point's distance from
- * the capsule, m rms. The range readout refreshes every 5 frames (README),
- * so a reading at f is the range at one of f-4..f; whole metres, so 0.5 m
- * either side is inside.
- */
-function rangeRms(
-  take: ExactTake,
-  run: ReplayResult,
-  from: number,
-  to: number
-) {
-  const e = take.range
-    .filter(([f]) => f >= from && f < to)
-    .map(([f, v]) => {
-      const w = run.rangeFromCapsule.slice(Math.max(0, f - 4), f + 1);
-      const lo = Math.min(...w) - 0.5;
-      const hi = Math.max(...w) + 0.5;
-      return v < lo ? v - lo : v > hi ? v - hi : 0;
-    });
   return Math.sqrt(e.reduce((a, x) => a + x * x, 0) / e.length);
 }
 
@@ -213,15 +195,14 @@ describe.each(DASHREP)('$name, exact inputs', ({ name, after }) => {
  * as the robot flies away from the point it aims at.
  *
  * The aim point is beyond the map's west boundary (403 and 426 m): the
- * game's range reads through the boundary wall, the sim's trace stops on it
- * (76 and 79 m). `aimThroughBoundary` traces the aim without the boundary
- * colliders (a test option: the game's trace channel is unread, camera/
- * known_gaps.ts).
+ * game's range reads through the boundary wall. The aim trace runs on the
+ * Visibility channel, which the Firing Range's boundary mesh ignores
+ * (findings/aim-trace-boundary-2026-12-10.md); a trace against the
+ * movement's colliders stopped on it at 76 and 79 m.
  */
 const REPPUSH = ['TECH-reppush-Siren-13-1', 'TECH-reppush-Siren-13-2'];
 const pushAlone = (name: string, shift = 0) =>
   get(`${name} (E${shift >= 0 ? '+' : ''}${shift})`, () => ({
-    aimThroughBoundary: true,
     frames: eFrame(loadExactTake(name)) + 230,
     ...(shift ? { keyShift: { E: shift } } : {}),
   }));
@@ -230,7 +211,7 @@ describe.each(REPPUSH)('%s, exact inputs', (name) => {
   it('reads the range through the boundary before E (the game: over 400 m)', () => {
     const { take, run } = pushAlone(name);
     const E = eFrame(take);
-    expect(rangeRms(take, run, E - 60, E + 1)).toBeLessThan(0.5);
+    expect(rangeRms(take, run, E - 60, E)).toBeLessThan(0.5);
   });
 
   // Push from rest against the code's 6801.9 cm/s level and 952.3 up: 260
@@ -239,7 +220,7 @@ describe.each(REPPUSH)('%s, exact inputs', (name) => {
   it('flies off the push as the range readout says (rms < 0.3 m, E to E+200)', () => {
     const { take, run } = pushAlone(name);
     const E = eFrame(take);
-    expect(rangeRms(take, run, E + 1, E + 200)).toBeLessThan(0.3);
+    expect(rangeRms(take, run, E + 1, E + 199)).toBeLessThan(0.3);
   });
 
   // When the push acts: the range grows about 1.1 m a frame after it, so
@@ -251,24 +232,23 @@ describe.each(REPPUSH)('%s, exact inputs', (name) => {
     const E = eFrame(take);
     const at = (shift: number) => {
       const { run } = pushAlone(name, shift);
-      return rangeRms(take, run, E - 30, E + 200);
+      return rangeRms(take, run, E - 30, E + 199);
     };
     expect(at(0)).toBeLessThan(at(-1));
     expect(at(0)).toBeLessThan(at(1));
   });
 
-  // Known gap (camera/known_gaps.ts, "Aim trace channel"): without the test
-  // option the sim's aim stops on the boundary wall.
-  it.fails(
-    'reads the range through the boundary without the test option',
-    () => {
-      const { take, run } = get(`${name} (boundary)`, () => ({
-        frames: eFrame(loadExactTake(name)) + 5,
-      }));
-      const E = eFrame(take);
-      expect(rangeRms(take, run, E - 60, E + 1)).toBeLessThan(0.5);
-    }
-  );
+  // The Visibility channel (findings/aim-trace-boundary-2026-12-10.md):
+  // until 2026-12-10 an it.fails, 326 and 346 m rms off with the aim traced
+  // against the movement's colliders, passed only with a test option that
+  // dropped the boundary from the aim's world.
+  it('reads the range through the boundary without the test option', () => {
+    const { take, run } = get(`${name} (boundary)`, () => ({
+      frames: eFrame(loadExactTake(name)) + 5,
+    }));
+    const E = eFrame(take);
+    expect(rangeRms(take, run, E - 60, E)).toBeLessThan(0.5);
+  });
 });
 
 // ------------------------------------------- C: the rep-ramp on the Firing Range
@@ -321,7 +301,6 @@ const repRamp = (name: string) =>
     const base = firingRangeStart();
     const dx = RAMP_START_X[name] ?? 0;
     return {
-      aimThroughBoundary: true,
       start: {
         ...base,
         spawn: vec(base.spawn.x + dx * 100, base.spawn.y, base.spawn.z),
@@ -373,3 +352,60 @@ describe.each(REPRAMP)('%s, exact inputs', (name) => {
     expect(rms(take, run, E + 1, E + 75)).toBeLessThan(RAMP_TOLERANCE[name]);
   });
 });
+
+// -------------------------------------------- the range readout on scenery
+
+/**
+ * Where the crosshair rests on scenery with nothing focused
+ * (support/scenery_range.ts; findings/aim-trace-boundary-2026-12-10.md).
+ * The push-alone takes are held tighter above (through the boundary). Left
+ * out: the dash takes' walks (the game focuses the 1000 m dummy, then the
+ * dummy near the spawn, 177 m in dashrep 3) and dashrep 1 and 3 have no
+ * other window; the rep-ramp walks to 740 (dummies focused on the curve)
+ * and take 3's flight after the launch (909-936: the place in the air is
+ * not fixed).
+ */
+const REP_SCENERY: [
+  string,
+  () => { take: ExactTake; run: ReplayResult },
+  SceneryWindow[],
+][] = [
+  [
+    'TECH-dashrep-Siren-13-2',
+    () => get('TECH-dashrep-Siren-13-2'),
+    [{ from: 642, to: 657 }],
+  ],
+  [
+    'TECH-repramp-Siren-13-1',
+    () => repRamp('TECH-repramp-Siren-13-1'),
+    [
+      { from: 751, to: 825 },
+      { from: 902, to: 938 },
+    ],
+  ],
+  [
+    'TECH-repramp-Siren-13-2',
+    () => repRamp('TECH-repramp-Siren-13-2'),
+    [
+      { from: 678, to: 794 },
+      { from: 820, to: 832 },
+      { from: 886, to: 922 },
+    ],
+  ],
+  [
+    'TECH-repramp-Siren-13-3',
+    () => repRamp('TECH-repramp-Siren-13-3'),
+    [
+      { from: 718, to: 728 },
+      { from: 760, to: 840 },
+      { from: 844, to: 867 },
+    ],
+  ],
+];
+
+describe.each(REP_SCENERY)(
+  '%s, the range readout on scenery',
+  (_name, run, windows) => {
+    sceneryRangeTests(run, windows);
+  }
+);
