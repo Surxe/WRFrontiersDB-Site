@@ -274,25 +274,13 @@ describe(`${SIREN_REPRAMP}, jumping on the ramp's crest edge`, () => {
     expect(rms(take, run, 846, 1080)).toBeLessThan(5);
   });
 
-  // After the HUD's gap (1086-1146, the camera at the sky roof, Ethan) the
-  // game reads 277 where the sim reads 294, holds about 275 and lands about
-  // 1430 (the sim at 1314). The roof is not what differs: the game's HUD
-  // from 1040 to 1425 is one ballistic arc with vertical speed 0 at about
-  // 1131 and 282 km/h horizontal, and landing at 1430 on the low floor needs
-  // a fall from the ceiling slab, so the game's robot reached the roof
-  // (sky_roof.ts). What is left is the launch off the crest: the game left
-  // steeper and faster than any start gives (from +2.2 m along X the arc
-  // peaks at 1131 under the roof but reads about 12 km/h slow throughout).
-  // Then where it lands (the sim's path meets a structure at z 157 m).
-  // findings/sky-roof-2026-12-08.md. Open research: handoff
-  // sky-roof-research.md (2026-12-10).
-  it.fails(
-    'matches the game after the sky roof: readout rms < 5 km/h, 1146-1430',
-    () => {
-      const { take, run } = sirenCrest();
-      expect(rms(take, run, 1146, 1430)).toBeLessThan(5);
-    }
-  );
+  // Dropped (Ethan, 2026-12-10): the target after the sky roof (1146-1430).
+  // The game's robot reached the roof (its fall from 1131 lands at 1430),
+  // keeping its horizontal speed across the contact, with no enemy focused.
+  // What decides the fall is how the crest-edge launch splits into vertical
+  // and horizontal speed, which no read fixes: every crest start that
+  // reaches the roof misses the launch window by 12 to 35 km/h rms
+  // (findings/sky-roof-research-2026-12-10.md).
 });
 
 /**
@@ -306,6 +294,18 @@ describe(`${SIREN_REPRAMP}, jumping on the ramp's crest edge`, () => {
  * along -X and 2 m along +Y (median 1.1 %). Quarter turn 0.
  */
 const TYR_REPRAMP = 'MATCH-Terminus-repramp-Tyr-13-1';
+// The HUD's speed inside the "gap" (330-690), read by eye beside the robot
+// on Linux (fr_hud_speed.py finds 277 at 499 and 257 at 539 too): the
+// robot hides it through 505-535 and is off-screen 565-675, where the
+// camera is pinned under the roof. findings/sky-roof-research-2026-12-10.md.
+const TYR_CLIMB: [number, number][] = [
+  [499, 277],
+  [541, 257],
+  [547, 252],
+  [553, 250],
+  [559, 248],
+];
+
 /** Frontliner in the replay: the frame whose update activated it (the
  * Repulsor ticks after the movement, so that frame's move is unbuffed), and
  * the frame whose timer tick removed it (after its move, so that move is
@@ -359,31 +359,92 @@ describe(`${TYR_REPRAMP}, exact inputs`, () => {
     }
   });
 
-  // Falling after the sky roof the sim reads 12 km/h under the HUD (205
-  // against 217 at 690, closing to 0 by 790) and lands at 834 against about
-  // 890. Not the talents (Frontliner barely changes the fall; Gear Hacker
-  // and Gearhead do not touch the push) and not the roof: the roof is the
-  // collision's ceiling slab as in game (BlockingVolume_0, 303.8 m), and
-  // the game's HUD from 684 to 890 is a free fall from vertical 0 at about
-  // 595 with 222 km/h horizontal, which from the roof lands on the low
-  // floor (capsule 127.6 m) at 890 (sky_roof.ts). The sim leaves the roof
-  // at 560 with 207 km/h (199.5 by 596) and lands on a raised structure
-  // (capsule 151.9 m). So what is left is before the roof: the game's robot
-  // reaches it about 35 frames later and with about 20 km/h more
-  // horizontal, along a path that misses that structure. That stretch is
-  // the air dash (498-559) and is unread (HUD gap; the range readout aims
-  // at something the sim lacks). A more downward dash direction gives the
-  // horizontal (pitch 3 to 12 degrees lower: 210 to 220 km/h at 596) but
-  // not the later roof, and its paths meet other structures.
-  // findings/sky-roof-2026-12-08.md. Open research: handoff
-  // sky-roof-research.md (2026-12-10).
-  it.fails(
-    'matches the game falling from the roof: readout rms < 5 km/h',
-    () => {
-      const { take, run } = tyrRepRamp();
-      expect(rms(take, run, 684, 885)).toBeLessThan(5);
-    }
-  );
+  // An enemy is focused from 500-501 (red name and marker just above the
+  // crosshair; the range readout follows it from 804 m at 504) to about 860.
+  // The dash took its direction at 498, before it (dash.ts: once, as the
+  // active state starts), so the focus cannot steer it: a replay with the
+  // read focus from 501 (focusRead) falls as the plain one does.
+  it('the focus read from the video (501 on) leaves the fall as it is (rms within 1 km/h)', () => {
+    const { take, run } = tyrRepRamp();
+    const range = take.range.filter(([f]) => f >= 504 && f <= 860);
+    const focused = replay(take, {
+      robot: TYR_GARUDA,
+      yawTurns: 0,
+      start: matchStart('Terminus', 'Spearhead', 4, [-2, 2]),
+      focusRead: { from: 501, to: 860, range },
+    });
+    expect(
+      Math.abs(rms(take, focused, 684, 885) - rms(take, run, 684, 885))
+    ).toBeLessThan(1);
+  });
+
+  // A contrast: from the range-fitted start the dash climbs about 27 km/h
+  // faster than the HUD (285 against 257 at 541), meets the roof at 560
+  // (the game at about 595-600) with 207 km/h horizontal, then grazes the
+  // first diamond rail's side at 660 and lands on a raised structure at 834
+  // (the game on the low floor at about 890).
+  it('climbs too fast and falls apart from the range-fitted start (contrast)', () => {
+    const { take, run } = tyrRepRamp();
+    expect(
+      Math.min(
+        ...TYR_CLIMB.slice(1).map(([f, v]) => -readoutError(run.kmh, f, v))
+      )
+    ).toBeGreaterThan(20);
+    expect(rms(take, run, 684, 885)).toBeGreaterThan(50);
+  });
+});
+
+/**
+ * The rail graze. Placed 7 m further along +Y (across the view) before the
+ * climb, the capsule meets the lower 45-degree face of the first diamond
+ * rail under the roof (BlockingVolume_48, z 270.5 to 303.0 m): the slide
+ * turns about half the vertical speed into sideways speed, so the robot
+ * climbs slower (the HUD's 257 to 248 over 541-559), meets the roof 40
+ * frames later (the fall fit's 595) with about 222 km/h horizontal, and
+ * drifts away from the rail, so its fall misses the raised structure and
+ * lands on the low floor (about 897; the game about 890).
+ *
+ * Why a nudge, not a start: the place across the view comes from the
+ * ramp's left-lip hit at 413 (a yes/no side contact that turns the
+ * velocity about 50 degrees), and no readout fixes it (the range readout
+ * measures along the view; it matches within 1.1 % either way). Start
+ * offsets move it chaotically (y at 470 from 1105 to 1138 m over 1 m of
+ * start). It is a plateau, not a fit to one value: any 6.5 to 8.5 m from
+ * 430 to 500 gives the climb within 1 km/h, the roof at 600-603 and the
+ * fall at 0.8 to 1.3 km/h rms; 5 m does not meet the rail (69), 9 m 2.6.
+ * findings/sky-roof-research-2026-12-10.md.
+ */
+const TYR_RAIL = `${TYR_REPRAMP} (rail graze)`;
+const tyrRail = () =>
+  get(TYR_RAIL, () => ({
+    robot: TYR_GARUDA,
+    yawTurns: 0,
+    start: matchStart('Terminus', 'Spearhead', 4, [-2, 2]),
+    nudge: { frame: 470, by: [0, 7, 0] },
+  }));
+
+describe(`${TYR_REPRAMP}, grazing the diamond rail under the roof`, () => {
+  it('is where the range readout says to the top of the launch (median gap < 3 %)', () => {
+    const { take, run } = tyrRail();
+    expect(rangeGap(take, run, 104, 490)).toBeLessThan(0.03);
+  });
+
+  it("climbs at the HUD's speed after the dash (499 and 541-559 within 3 km/h)", () => {
+    const { run } = tyrRail();
+    for (const [f, v] of TYR_CLIMB)
+      expect(Math.abs(readoutError(run.kmh, f, v))).toBeLessThan(3);
+  });
+
+  it('matches the game falling from the roof: readout rms < 5 km/h', () => {
+    const { take, run } = tyrRail();
+    expect(rms(take, run, 684, 885)).toBeLessThan(5);
+  });
+
+  it('lands on the low floor within 10 frames of the game (about 890)', () => {
+    const { run } = tyrRail();
+    const land = run.landings.find((f) => f > 700)!;
+    expect(Math.abs(land - 890)).toBeLessThanOrEqual(10);
+  });
 });
 
 // ------------------------------------------------------------------ ramp-rep
