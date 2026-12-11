@@ -15,6 +15,8 @@
  * Recordings (D31): file:///mnt/os-shared/dev/wrf-movement-sim/recordings/firing-range/2026-12-01/D1b-down20-Loki-max-1.mp4 and the other
  * D1b-down<felt>-Loki-max-1.mp4 in that folder (20 to 80).
  */
+import fs from 'fs';
+import path from 'path';
 import { describe, expect, it } from 'vitest';
 import {
   AIM_TRACE_LENGTH,
@@ -32,9 +34,13 @@ import {
 } from '../../src/scripts/movement/camera/spring_arm';
 import { ExactCollisionWorld } from '../../src/scripts/movement/collision/exact/world';
 import {
+  CHANNEL_PAWN,
+  CHANNEL_VISIBILITY,
   emptyColliderSet,
   type HullCollider,
 } from '../../src/scripts/movement/collision/exact/colliders';
+import { collidersFromFile } from '../../src/scripts/movement/collision/export_loader';
+import { parseCollisionFile } from '../../src/scripts/movement/data/collision_file';
 import {
   chassisTorso,
   parseTorsoCamera,
@@ -52,7 +58,7 @@ import {
   type Vec3,
 } from '../../src/scripts/movement/math/vec';
 import { VERTICAL_FOV } from '../../src/scripts/map_viewer/drive/rig_camera';
-import { driveSession } from './support/drive_session';
+import { DATA, driveSession } from './support/drive_session';
 import { hasCollisionExport, loadMap, MAPS } from './support/map_world';
 import { readTable } from './support/rules_fixture';
 
@@ -203,12 +209,96 @@ describe('aim trace', () => {
     expect(a.hit).toBe(false);
   });
 
+  // The Visibility channel (findings/aim-trace-boundary-2026-12-10.md): a
+  // collider that ignores it (the export's visibility_ignore, e.g. the
+  // Firing Range's boundary mesh) does not stop the aim; an ordinary one
+  // does; a Visibility-only one stops the aim but not the robot.
+  describe('the Visibility channel', () => {
+    const wallAt = (x0: number, x1: number, channels?: number) => {
+      const b = box([x0, -H, -H], [x1, H, H]);
+      return { ...b, info: { ...b.info, channels } };
+    };
+    const behind = () => wallAt(180000, 190000);
+
+    it('passes through a wall that ignores Visibility to what is behind', () => {
+      const w = world(wallAt(20000, 21000, CHANNEL_PAWN), behind());
+      const { a } = aim(w, 0);
+      expect(a.hit).toBe(true);
+      expect(a.point.x).toBeCloseTo(180000, 3);
+    });
+
+    it('stops on an ordinary wall', () => {
+      const w = world(wallAt(20000, 21000), behind());
+      const { a } = aim(w, 0);
+      expect(a.hit).toBe(true);
+      expect(a.point.x).toBeCloseTo(20000, 3);
+    });
+
+    it('stops on a Visibility-only wall, which the robot passes', () => {
+      const w = world(wallAt(20000, 21000, CHANNEL_VISIBILITY), behind());
+      const { a } = aim(w, 0);
+      expect(a.point.x).toBeCloseTo(20000, 3);
+      const capsule = { radius: 300, halfHeight: 600 };
+      expect(
+        w.sweepCapsule(vec(0, 0, 1700), vec(30000, 0, 1700), capsule)
+      ).toBeNull();
+      expect(w.overlapCapsule(vec(20500, 0, 1700), capsule)).toBe(false);
+      // The movement's line traces are the robot's channel.
+      expect(w.lineTrace(vec(0, 0, 1700), vec(30000, 0, 1700))).toBeNull();
+      expect(
+        w.lineTrace(vec(0, 0, 1700), vec(30000, 0, 1700), 'visibility')
+      ).not.toBeNull();
+    });
+
+    it('a Visibility-ignoring wall still blocks the robot', () => {
+      const w = world(wallAt(20000, 21000, CHANNEL_PAWN));
+      const capsule = { radius: 300, halfHeight: 600 };
+      const hit = w.sweepCapsule(vec(0, 0, 1700), vec(30000, 0, 1700), capsule);
+      expect(hit?.location.x).toBeCloseTo(19700, 0);
+    });
+  });
+
   // The spring holds the camera high over the robot, so the floor hit seen
   // from the capsule is shallower than the view.
   it.each([-20, -30, -60])('looking down %d: shallower than the view', (p) => {
     const { a, dir } = aim(world(floor()), p);
     expect(a.hit).toBe(true);
     expect(pitchOf(dir)).toBeGreaterThan(p);
+  });
+});
+
+describe.skipIf(!hasCollisionExport)("the export's Visibility channel", () => {
+  // findings/aim-trace-boundary-2026-12-10.md: the Firing Range's boundary
+  // mesh (SM_FiringRangeBoundaries, 14 boxes) and its InvisibleWall volumes
+  // ignore Visibility; three QueryOnly PhysicsBody volumes high over the
+  // range block only Visibility.
+  it('Firing Range: the boundary ignores Visibility, three volumes block only it', () => {
+    const map = MAPS.find((m) => m.id === 'FiringRange')!;
+    const bytes = fs.readFileSync(path.join(DATA, map.files.collision!));
+    const file = parseCollisionFile(
+      bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
+    );
+    const { set } = collidersFromFile(file, {
+      mode: map.modes[0]?.id ?? null,
+      lighting: null,
+    });
+    const all = [
+      ...set.boxes,
+      ...set.hulls,
+      ...set.meshes,
+      ...set.heightfields,
+    ];
+    const boundary = all.filter((c) => c.info.flags & file.flags.boundary);
+    expect(boundary.length).toBeGreaterThan(0);
+    for (const c of boundary) expect(c.info.channels).toBe(CHANNEL_PAWN);
+    const only = all.filter((c) => c.info.channels === CHANNEL_VISIBILITY);
+    expect(only.map((c) => c.info.source)).toEqual([
+      'BlockingVolume/BrushComponent0',
+      'BlockingVolume/BrushComponent0',
+      'BlockingVolume/BrushComponent0',
+    ]);
+    // Everything else blocks both.
+    expect(all.filter((c) => c.info.channels === CHANNEL_PAWN).length).toBe(18);
   });
 });
 

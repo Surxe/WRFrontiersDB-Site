@@ -49,9 +49,13 @@ import type {
   QueryHit,
   QueryStats,
   SweepOptions,
+  TraceChannel,
 } from '../world';
 import { Bvh } from './bvh';
 import {
+  CHANNEL_ALL,
+  CHANNEL_PAWN,
+  CHANNEL_VISIBILITY,
   normalizeQuat,
   rotate,
   type ColliderInfo,
@@ -412,6 +416,8 @@ export class ExactCollisionWorld implements CollisionWorld {
   // Broad phase items.
   private readonly itemKind: Uint8Array;
   private readonly itemRef: Int32Array;
+  /** Per broad-phase item: the channels it blocks (CHANNEL_* bits). */
+  private readonly itemChannels: Uint8Array;
   private readonly bvh: Bvh;
   private readonly build: ExactBuildStats;
   private stats: QueryStats = { sweeps: 0, lineTraces: 0, overlaps: 0, ms: 0 };
@@ -736,35 +742,52 @@ export class ExactCollisionWorld implements CollisionWorld {
       this.heightfields.length;
     this.itemKind = new Uint8Array(items);
     this.itemRef = new Int32Array(items);
+    this.itemChannels = new Uint8Array(items);
     const bounds = new Float64Array(items * 6);
     let item = 0;
-    const put = (kind: number, ref: number, b: ArrayLike<number>) => {
+    const put = (
+      kind: number,
+      ref: number,
+      b: ArrayLike<number>,
+      info: ColliderInfo
+    ) => {
       this.itemKind[item] = kind;
       this.itemRef[item] = ref;
+      this.itemChannels[item] = info.channels ?? CHANNEL_ALL;
       for (let k = 0; k < 6; k++) bounds[item * 6 + k] = b[k];
       item++;
     };
-    this.solids.forEach((s, i) => put(K_SOLID, i, s.bounds));
+    this.solids.forEach((s, i) => put(K_SOLID, i, s.bounds, s.info));
     this.spheres.forEach((s, i) =>
-      put(K_SPHERE, i, [
-        s.x - s.radius,
-        s.y - s.radius,
-        s.z - s.radius,
-        s.x + s.radius,
-        s.y + s.radius,
-        s.z + s.radius,
-      ])
+      put(
+        K_SPHERE,
+        i,
+        [
+          s.x - s.radius,
+          s.y - s.radius,
+          s.z - s.radius,
+          s.x + s.radius,
+          s.y + s.radius,
+          s.z + s.radius,
+        ],
+        s.info
+      )
     );
     this.capsules.forEach((c, i) => {
       const e = c.e;
-      put(K_CAPSULE, i, [
-        Math.min(e[0], e[3]) - c.radius,
-        Math.min(e[1], e[4]) - c.radius,
-        Math.min(e[2], e[5]) - c.radius,
-        Math.max(e[0], e[3]) + c.radius,
-        Math.max(e[1], e[4]) + c.radius,
-        Math.max(e[2], e[5]) + c.radius,
-      ]);
+      put(
+        K_CAPSULE,
+        i,
+        [
+          Math.min(e[0], e[3]) - c.radius,
+          Math.min(e[1], e[4]) - c.radius,
+          Math.min(e[2], e[5]) - c.radius,
+          Math.max(e[0], e[3]) + c.radius,
+          Math.max(e[1], e[4]) + c.radius,
+          Math.max(e[2], e[5]) + c.radius,
+        ],
+        c.info
+      );
     });
     const b6 = new Float64Array(6);
     for (let t = 0; t < meshTriangles; t++) {
@@ -776,15 +799,16 @@ export class ExactCollisionWorld implements CollisionWorld {
           b6[k] = Math.min(b6[k], v);
           b6[3 + k] = Math.max(b6[3 + k], v);
         }
-      put(K_TRI, t, b6);
+      put(K_TRI, t, b6, this.meshInfo[this.triMesh[t]]);
     }
     this.heightfields.forEach((hf, i) =>
-      put(K_HF, i, this.heightfieldBounds(hf))
+      put(K_HF, i, this.heightfieldBounds(hf), hf.info)
     );
     this.bvh = new Bvh(bounds, items);
     bytes +=
       bounds.byteLength +
       this.itemKind.byteLength +
+      this.itemChannels.byteLength +
       this.itemRef.byteLength +
       items * 3 * 4 * 2;
 
@@ -1554,6 +1578,7 @@ export class ExactCollisionWorld implements CollisionWorld {
     this.candN = 0;
     const qb = this.qb;
     this.bvh.query(qb[0], qb[1], qb[2], qb[3], qb[4], qb[5], (item) => {
+      if (!(this.itemChannels[item] & CHANNEL_PAWN)) return;
       const kind = this.itemKind[item];
       const ref = this.itemRef[item];
       if (kind === K_TRI) {
@@ -2618,11 +2643,19 @@ export class ExactCollisionWorld implements CollisionWorld {
 
   // ---- Line trace ----
 
-  lineTrace(start: Vec3, end: Vec3): QueryHit | null {
+  lineTrace(
+    start: Vec3,
+    end: Vec3,
+    channel: TraceChannel = 'pawn'
+  ): QueryHit | null {
     const began = performance.now();
     this.stats.lineTraces++;
     try {
-      return this.trace(start, end);
+      return this.trace(
+        start,
+        end,
+        channel === 'visibility' ? CHANNEL_VISIBILITY : CHANNEL_PAWN
+      );
     } finally {
       this.stats.ms += performance.now() - began;
     }
@@ -2638,6 +2671,7 @@ export class ExactCollisionWorld implements CollisionWorld {
   private trace(
     start: Vec3,
     end: Vec3,
+    mask: number,
     segmentLength = TRACE_SEGMENT_LENGTH
   ): QueryHit | null {
     const ox = start.x;
@@ -2691,6 +2725,7 @@ export class ExactCollisionWorld implements CollisionWorld {
       }
     };
     const visit = (item: number): void => {
+      if (!(this.itemChannels[item] & mask)) return;
       const kind = this.itemKind[item];
       const ref = this.itemRef[item];
       if (kind === K_TRI) {
@@ -2904,6 +2939,7 @@ export class ExactCollisionWorld implements CollisionWorld {
       const qb = this.qb;
       this.bvh.query(qb[0], qb[1], qb[2], qb[3], qb[4], qb[5], (item) => {
         if (found) return;
+        if (!(this.itemChannels[item] & CHANNEL_PAWN)) return;
         const kind = this.itemKind[item];
         const ref = this.itemRef[item];
         if (kind === K_TRI) {

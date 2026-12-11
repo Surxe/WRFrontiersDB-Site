@@ -1,7 +1,9 @@
 /**
  * Reader for a map's collision export, `Maps/<Map>.collision.bin` (format
- * `wrf-collision` version 1, written by the Parser's map cook): what a
- * robot's movement capsule blocks on, in Unreal units and axes (cm, +Z up).
+ * `wrf-collision` version 2, written by the Parser's map cook): what a
+ * robot's movement capsule blocks on, and what a Visibility line trace (the
+ * crosshair's aim) blocks on, in Unreal units and axes (cm, +Z up).
+ * Version 2 added the flags `visibility_ignore` and `visibility_only`.
  *
  * Container (GLB-style): a 12-byte header (`WRFC`, version, total length),
  * a JSON chunk (length, type, bytes), a binary chunk (length, type, bytes).
@@ -14,7 +16,7 @@
  */
 
 export const COLLISION_FORMAT = 'wrf-collision';
-export const COLLISION_VERSION = 1;
+export const COLLISION_VERSION = 2;
 
 /** FLAG bits per collider (`flags` in the file). */
 export interface CollisionFlags {
@@ -24,6 +26,10 @@ export interface CollisionFlags {
   destructible: number;
   moving: number;
   double_sided: number;
+  /** Blocks the robot; a Visibility trace passes through it. */
+  visibility_ignore: number;
+  /** Blocks a Visibility trace only; the robot passes through it. */
+  visibility_only: number;
 }
 
 export interface CollisionPart {
@@ -240,6 +246,8 @@ export function parseCollisionFile(buffer: ArrayBuffer): CollisionFile {
     'destructible',
     'moving',
     'double_sided',
+    'visibility_ignore',
+    'visibility_only',
   ] as const)
     field<number>(flags, name, 'flags');
 

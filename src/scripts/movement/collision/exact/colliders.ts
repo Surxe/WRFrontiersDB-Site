@@ -14,7 +14,16 @@ export interface ColliderInfo {
   source: string;
   /** FLAG bits from the collision file (0 for test geometry). */
   flags: number;
+  /** The channels it blocks (CHANNEL_* bits); absent: all of them. */
+  channels?: number;
 }
+
+/** Blocks the robot's movement queries (its capsule, collision profile Pawn). */
+export const CHANNEL_PAWN = 1;
+/** Blocks a line trace on the Visibility channel: the crosshair's aim trace
+ * (camera/aim_trace.ts). */
+export const CHANNEL_VISIBILITY = 2;
+export const CHANNEL_ALL = CHANNEL_PAWN | CHANNEL_VISIBILITY;
 
 export interface BoxCollider {
   center: V3;
