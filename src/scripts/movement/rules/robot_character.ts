@@ -26,6 +26,8 @@ import { DashAbility } from './abilities/dash';
 import { RepulsorAbility } from './abilities/repulsor';
 import type { RepulsorData } from '../data/repulsor_ability';
 import { GameplayResource } from './fuel';
+import { PilotTalents } from './pilot_talents';
+import type { TalentData } from '../data/pilot_talent';
 import type { TunedCharacterMovement } from './tuned_movement';
 import { MeshPose } from './mesh_pose/mesh_pose';
 import type { ChassisAnimSettings } from '../data/chassis_anim';
@@ -63,6 +65,8 @@ export class RobotCharacter {
   readonly repulsor: RepulsorAbility | null;
   /** The visible mesh's pose (null: no model to pose). */
   readonly meshPose: MeshPose | null;
+  /** The pilot's talents (none: no pilot, the MVP's robot). */
+  readonly talents: PilotTalents;
   /** Runs at the start of `characterMovementUpdated`, before the abilities
    * tick: where the game updates the camera arm and traces the aim
    * (`0x145586940`: the arm, then `0x14569fb20`, then `0x14557a060`;
@@ -86,7 +90,9 @@ export class RobotCharacter {
     /** `SpawnDuration` (`BP_Character` 3.0 s): the spawn lock after each
      * spawn (findings/static-gaps.md section 8). Null: no lock (a robot
      * that spawned long before, as in the firing-range takes). */
-    readonly spawnDuration: number | null = null
+    readonly spawnDuration: number | null = null,
+    /** The pilot's talents (data/pilot_talent.ts); empty: no pilot. */
+    talents: readonly TalentData[] = []
   ) {
     this.fuel = new GameplayResource(
       chassisFuel.fuelCapacity,
@@ -95,6 +101,9 @@ export class RobotCharacter {
     this.jetpack = new Jetpack(movement, this.fuel, jetpack);
     this.dash = new DashAbility(movement, this.fuel, dash);
     this.repulsor = repulsor ? new RepulsorAbility(movement, repulsor) : null;
+    this.talents = new PilotTalents(movement, talents);
+    if (this.repulsor)
+      this.repulsor.onActivated = () => this.talents.gearActivated();
     movement.onMovementUpdated = (dt) => this.characterMovementUpdated(dt);
     this.meshPose = meshPose
       ? new MeshPose(movement, meshPose.settings, meshPose.pivot)
@@ -124,6 +133,9 @@ export class RobotCharacter {
     // IsMoveInputIgnored: AddMovementInput is dropped (Pawn.cpp:817).
     this.movement.performMovement(deltaSeconds, locked ? ZERO : inputVector);
     this.meshPose?.afterMovement(dt);
+    // The world's timer manager, after the frame's movement (talents'
+    // lifetimes; rules/pilot_talents.ts).
+    this.talents.tickTimers(deltaSeconds);
     this.sinceSpawn += deltaSeconds;
   }
 
@@ -168,6 +180,7 @@ export class RobotCharacter {
   respawn(location: Vec3, yaw = 0): void {
     this.dash.reset();
     this.repulsor?.reset();
+    this.talents.reset();
     this.jetpack.reset();
     this.fuel.reset();
     this.movement.teleport(location);
@@ -203,6 +216,7 @@ export class RobotCharacter {
       },
       ...this.dashProvenance(),
       ...this.repulsorProvenance(),
+      ...this.talents.provenance(),
       {
         name: 'Mass',
         value: `${s.mass} kg`,
@@ -266,7 +280,7 @@ export class RobotCharacter {
     const running = dash.actions
       .filter((a) => a.started && !a.finished)
       .map((a) => a.data.index);
-    const modifiers = [...m.maxSpeedModifiers.values()];
+    const modifiers = m.maxSpeedChannel.modifiers();
     const dir = dash.direction;
     return [
       {
@@ -293,10 +307,10 @@ export class RobotCharacter {
         name: 'Dash top speed',
         value:
           modifiers.length > 0
-            ? `MaxSpeedChannel + ${modifiers.join(' + ')} now`
+            ? `MaxSpeedChannel: ${m.maxSpeedChannel.describe()} now`
             : 'MaxSpeedChannel unmodified now',
         source: 'finding',
-        note: "the first action's MaxSpeedModifier adds to the channel: measured (firing range D2, Loki: 116 km/h to a 200-201 km/h peak; the operator code is unread)",
+        note: "the first action's MaxSpeedModifier (Add) adds to the channel after any Multiply and Grow (stat_channel.ts, findings/talent-buffs-2026-12-08.md); measured (firing range D2, Loki: 116 km/h to a 200-201 km/h peak)",
       },
       {
         name: 'Dash key',

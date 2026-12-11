@@ -19,6 +19,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ASSUMED,
+  cleanReadouts,
   cameraDrift,
   dashHeadings,
   dashPeaks,
@@ -66,22 +67,8 @@ function get(name: string) {
   return cache.get(name)!;
 }
 
-/** Readouts without OCR misreads: a value more than 25 km/h off the median
- * of the 9 around it (e.g. "6" or "66" among 90s; the readout holds each
- * value for two reads) is dropped. */
-function readouts(take: ExactTake): [number, number][] {
-  const r = take.readout;
-  return r.filter(([, v], i) => {
-    const near = r
-      .slice(Math.max(0, i - 4), i + 5)
-      .map(([, x]) => x)
-      .sort((x, y) => x - y);
-    return Math.abs(v - near[near.length >> 1]) <= 25;
-  });
-}
-
 function rms(take: ExactTake, run: ReplayResult, from: number, to: number) {
-  const e = readouts(take)
+  const e = cleanReadouts(take)
     .filter(([f]) => f >= from && f < to)
     .map(([f, v]) => readoutError(run.kmh, f, v));
   return Math.sqrt(e.reduce((a, x) => a + x * x, 0) / e.length);

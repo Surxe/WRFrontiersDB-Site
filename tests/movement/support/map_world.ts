@@ -103,3 +103,28 @@ export function firingRangeStart(): FiringRangeStart {
     );
   return { world, spawn: vec(...start.position), yaw: start.yaw };
 }
+
+/** A start near one of a map mode's spawn pins (match takes,
+ * findings/match-maneuvre-windows-2026-12-08.md): the game puts a new robot
+ * at a random navigable point within the start's spawn sphere, so the takes
+ * fit an offset (m, map X and Y) against the range readout. 1 m above the
+ * pin; the replay's settling drops it to the floor. */
+export function matchStart(
+  mapId: string,
+  mode: string,
+  pin: number,
+  [dx, dy]: [number, number]
+) {
+  const map = MAPS.find((m) => m.id === mapId);
+  if (!map) throw new Error(`no ${mapId} in Objects/Map.json`);
+  const { world, spawns } = loadMap(map, mode);
+  const p = spawns[pin];
+  if (!p) throw new Error(`${mapId} ${mode} has no spawn ${pin}`);
+  const [x, y, z] = p.position;
+  return {
+    world,
+    spawn: vec(x + dx * 100, y + dy * 100, z + 100 + ROBOT_CAPSULE.halfHeight),
+    yaw: p.yaw,
+    mapId,
+  };
+}

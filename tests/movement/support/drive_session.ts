@@ -55,6 +55,8 @@ export interface DriveSessionOptions {
   capsule?: Capsule;
   /** Pose the visible mesh (default true; it does not move the capsule). */
   meshPose?: boolean;
+  /** The pilot's talent ids (PilotTalent.json); default none. */
+  talents?: readonly string[];
 }
 
 export function driveSession(options: DriveSessionOptions): MovementSession {
@@ -88,6 +90,9 @@ export function driveSession(options: DriveSessionOptions): MovementSession {
               moduleStats: readTable('ModuleStat'),
               level: options.repulsorLevel,
             },
+    talents: options.talents?.length
+      ? { pilotTalents: readTable('PilotTalent'), ids: options.talents }
+      : null,
     fuel: parseFuelResource(characters),
     cameraSpring: parseCameraSpring(characters),
     chassisId: options.chassisId,

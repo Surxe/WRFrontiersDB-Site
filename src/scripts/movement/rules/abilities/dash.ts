@@ -147,7 +147,7 @@ export class DashActionState {
     const m = this.dash.movement;
     const holder = actionHolder(d.index);
     if (d.maxSpeedModifier)
-      m.maxSpeedModifiers.set(holder, d.maxSpeedModifier.value);
+      m.maxSpeedChannel.set(holder, d.maxSpeedModifier);
     const impulse = rotatorRotateVector(
       vectorRotation(this.dash.direction),
       vec(d.startImpulse.x, d.startImpulse.y, d.startImpulse.z)
@@ -169,7 +169,7 @@ export class DashActionState {
   /** Remove the top-speed modifier and the air-control blocker. */
   private release(): void {
     const holder = actionHolder(this.data.index);
-    this.dash.movement.maxSpeedModifiers.delete(holder);
+    this.dash.movement.maxSpeedChannel.delete(holder);
     if (this.data.blocksAirControl)
       this.dash.movement.airControlBlockers.remove(holder);
   }
@@ -246,7 +246,7 @@ export class DashAbility extends BaseAbility {
     this.resetStates();
     for (const action of this.actions) action.clear();
     for (const action of this.data.actions)
-      this.movement.maxSpeedModifiers.delete(actionHolder(action.index));
+      this.movement.maxSpeedChannel.delete(actionHolder(action.index));
     for (const action of this.data.actions)
       this.movement.airControlBlockers.remove(actionHolder(action.index));
     this.fuel.regenBlockers.remove(DASH_HOLDER);

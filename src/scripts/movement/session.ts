@@ -17,6 +17,7 @@ import { parseMovementType, type MovementType } from './data/movement_type';
 import { parseJetpack } from './data/jump_ability';
 import { parseDash, type DashData } from './data/dash_ability';
 import { parseRepulsor, type RepulsorData } from './data/repulsor_ability';
+import { parseTalent, type TalentData } from './data/pilot_talent';
 import type { FuelResourceDefaults } from './data/character';
 import type { Capsule, CollisionWorld, QueryStats } from './collision/world';
 import type { StockParams } from './engine/stock_params';
@@ -77,6 +78,13 @@ export interface SessionOptions {
     moduleStats: Readonly<Record<string, unknown>>;
     level: number | null;
   } | null;
+  /** The pilot's talents: parsed `Objects/PilotTalent.json` and the
+   * talent ids (data/pilot_talent.ts). Absent or null: no pilot (the MVP's
+   * robot; drive mode passes none until Ethan decides the UI). */
+  talents?: {
+    pilotTalents: Readonly<Record<string, unknown>>;
+    ids: readonly string[];
+  } | null;
   /** Where the capsule's center starts, UE cm. */
   spawn: Vec3;
   /** `BP_Character`'s `SpawnDuration`, s: the spawn lock after every spawn
@@ -127,6 +135,7 @@ export class MovementSession {
   readonly jetpack: JetpackData;
   readonly dash: DashData;
   readonly repulsor: RepulsorData | null;
+  readonly talents: readonly TalentData[];
   readonly chassisId: string;
   readonly movementType: MovementType;
   readonly chassisLevel: ChassisLevel;
@@ -181,6 +190,11 @@ export class MovementSession {
           options.repulsor.level
         )
       : null;
+    this.talents = options.talents
+      ? options.talents.ids.map((id) =>
+          parseTalent(options.talents!.pilotTalents, id)
+        )
+      : [];
     const torsoId =
       options.torsoId ??
       chassisTorso(options.characterModules, options.chassisId);
@@ -210,7 +224,8 @@ export class MovementSession {
       this.chassisLevel,
       options.meshPose ?? null,
       this.repulsor,
-      options.spawnDuration ?? null
+      options.spawnDuration ?? null,
+      this.talents
     );
     this.spawn = { location: options.spawn, yaw: options.spawnYaw ?? 0 };
     this.robot.respawn(this.spawn.location, this.spawn.yaw);
