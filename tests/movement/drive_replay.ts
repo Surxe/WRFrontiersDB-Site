@@ -7,8 +7,10 @@
  * drive mode by scripts/movement/record_take.ts (headless Chromium, software
  * GL at 400x240, about 60 fps, `fuel=full`): WAVENT-3's inputs from game
  * frame 340 to 800 (the opening jump and dashes 1 to 3) at the browser's
- * frame times, after holding still through the spawn lock (2 s: a recording
- * starts a new attempt at the spawn). Its source take:
+ * frame times, after holding still through the spawn lock and the camera's
+ * settle after it (a recording starts a new attempt at the spawn; the
+ * lock's end resets the camera, 0x1453f8470). Re-recorded 2026-12-11 for
+ * that reset. Its source take:
  * file:///mnt/os-shared/dev/wrf-movement-sim/recordings/firing-range/2026-12-04/WAVENT-Tyr-max-3.mp4
  */
 import { describe, expect, it } from 'vitest';
