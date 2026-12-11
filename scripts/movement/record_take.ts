@@ -16,8 +16,10 @@
  * (shader compiles, a multi-second stall in software GL) are over. The
  * recording starts a new attempt at the spawn, so it then holds the take's
  * first view with no keys through BP_Character's spawn lock (SpawnDuration,
- * movement/data/character.ts) before the take's clock starts: the take's
- * robot had spawned long before `--from`.
+ * movement/data/character.ts) and then SETTLE_MS more, before the take's
+ * clock starts: the take's robot had spawned long before `--from`, and the
+ * lock's end resets the camera (0x1453f8470: the spring starts at the
+ * capsule's top and rises to its rest over about a second).
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -30,6 +32,10 @@ import {
 import { parseSpawnDuration } from '../../src/scripts/movement/data/character';
 import type { DriveHooks } from '../../src/scripts/map_viewer/drive/drive_mode';
 import type { InputState } from '../../src/scripts/movement/input/input_state';
+
+/** After the spawn lock: its camera reset's spring rise (about 1 s), with
+ * margin, so the take starts on a settled camera. */
+const SETTLE_MS = 2500;
 
 declare global {
   interface Window {
@@ -151,8 +157,8 @@ async function main(): Promise<void> {
         };
         requestAnimationFrame(step);
       },
-      // A frame's margin past the lock, so its last frame has ended.
-      { inputs, lockMs: lockSeconds * 1000 + 50 }
+      // Past the lock and the camera's settle after it.
+      { inputs, lockMs: lockSeconds * 1000 + SETTLE_MS }
     );
     await page.waitForFunction(() => window.__takeDone === true, null, {
       timeout: 10 * 60_000,
