@@ -34,6 +34,11 @@ import {
 import { placeCamera, type CameraPlacement } from './camera/spring_arm';
 import { CameraSpring } from './camera/camera_spring';
 import { easeArmRotation } from './camera/rotation_lag';
+import {
+  mirroredRig,
+  shoulderSide,
+  type ShoulderSign,
+} from './camera/shoulder';
 import type { Rotator } from './math/ue_rotation';
 import type { CameraSpringData } from './data/camera_spring';
 import { traceAim, type AimTrace } from './camera/aim_trace';
@@ -146,11 +151,17 @@ export class MovementSession {
   private spawn: { location: Vec3; yaw: number };
   readonly torsoCamera: TorsoCamera;
   private rigKind: CameraRigKind;
+  /** The base socket offset's Y sign (camera/shoulder.ts): -1 after a
+   * shoulder swap; every spawn and rig switch puts back the torso's own. */
+  private socketSign: ShoulderSign = 1;
   private readonly spring: CameraSpring;
   /** The arm's PreviousDesiredRot: its eased rotation after the last
    * movement update (camera/rotation_lag.ts); null until the first, and
    * after a respawn or a rig switch. */
   private armRotation: Rotator | null = null;
+  /** The arm's own rotation (GetTargetRotation): the control rotation the
+   * last movement update gave it; null when armRotation is. */
+  private armTarget: Rotator | null = null;
   /** The camera and aim trace of the last update (null before the first). */
   lastCamera: CameraPlacement | null = null;
   lastAim: AimTrace | null = null;
@@ -280,13 +291,34 @@ export class MovementSession {
     this.movement.setTuning(this.tuning());
   }
 
-  /** The camera rig in use. */
+  /** The camera rig in use, its socket mirrored after a shoulder swap. */
   rig(): CameraRig {
     const rig = this.torsoCamera[this.rigKind];
     if (!rig) {
       throw new Error(`${this.torsoCamera.id}: no ${this.rigKind} camera rig`);
     }
-    return rig;
+    return mirroredRig(rig, this.socketSign);
+  }
+
+  /** GetShoulderCameraPositionSide: +1 right, -1 left (the centre rig's
+   * socket Y is 0 in every torso: +1). */
+  get shoulderSide(): ShoulderSign {
+    return shoulderSide(this.rig());
+  }
+
+  /**
+   * Swap the shoulder, as a tap of the game's Z does
+   * (SwitchViewShoulderCanceled, 0x1455a5bb0; camera/shoulder.ts): the
+   * socket offset's Y is negated, a cut. Stock UpdateDesiredArmLocation,
+   * run by the setter without lag, leaves PreviousDesiredRot at the arm's
+   * own rotation, the control rotation of the last movement update, so the
+   * lag restarts from there; the camera spring is untouched. In the centre
+   * rig (socket Y 0) nothing visible changes. Call it between updates (the
+   * game handles input before the movement tick).
+   */
+  swapShoulder(): void {
+    this.socketSign = this.socketSign === 1 ? -1 : 1;
+    this.armRotation = this.armTarget;
   }
 
   get cameraRigKind(): CameraRigKind {
@@ -298,11 +330,15 @@ export class MovementSession {
   setCameraRig(kind: CameraRigKind): void {
     if (!this.torsoCamera[kind] || kind === this.rigKind) return;
     this.rigKind = kind;
+    // The game's switch (holding Z, SwitchViewShoulderTriggered 0x1455a5c10)
+    // re-applies the torso's rig (0x1455a9310), so the side rig is back on
+    // the right shoulder, then resets the spring and sets the arm to the
+    // control rotation before a lag-free update (0x1453f8470): the lag
+    // starts afresh.
+    this.socketSign = 1;
     this.spring.reset(this.movement.location, this.rig().targetOffset);
-    // Not read: whether the game's shoulder switch
-    // (CharacterShoulderCameraOffsetChanged) touches the arm's rotation;
-    // the switch here starts the lag afresh (camera/known_gaps.ts).
     this.armRotation = null;
+    this.armTarget = null;
   }
 
   /** The rotation the camera looks along: the arm's eased rotation
@@ -351,6 +387,7 @@ export class MovementSession {
         this.rig().targetOffset
       );
       const target = controlRotation(input);
+      this.armTarget = target;
       this.armRotation = easeArmRotation(
         this.armRotation ?? target,
         target,
@@ -432,10 +469,14 @@ export class MovementSession {
   respawn(): void {
     const { location, yaw } = this.spawn;
     this.robot.respawn(location, yaw);
+    // A new robot: BeginPlay (0x14557dc60) applies the torso's rig, so it
+    // starts on the right shoulder (camera/shoulder.ts).
+    this.socketSign = 1;
     this.spring.reset(location, this.rig().targetOffset);
     // A new robot's arm starts on the control rotation (stock OnRegister
     // places it without lag).
     this.armRotation = null;
+    this.armTarget = null;
     this.previous = location;
     this.loop?.reset();
   }
@@ -502,9 +543,9 @@ export class MovementSession {
       },
       {
         name: 'Camera rig',
-        value: `${this.rigKind === 'side' ? 'shoulder (Camera3PSide)' : 'centre (Camera3PCentral)'}: arm ${rig.targetArmLength}, socket (${o.x}, ${o.y}, ${o.z}), target offset (${t.x}, ${t.y}, ${t.z})${cam ? `; now arm ${cam.armLength.toFixed(0)}, socket Z ${cam.socketOffset.z.toFixed(0)}${cam.probeHit ? ', probe hit' : ''}` : ''}`,
+        value: `${this.rigKind === 'side' ? `${this.shoulderSide === 1 ? 'right' : 'left'} shoulder (Camera3PSide)` : 'centre (Camera3PCentral)'}: arm ${rig.targetArmLength}, socket (${o.x}, ${o.y}, ${o.z}), target offset (${t.x}, ${t.y}, ${t.z})${cam ? `; now arm ${cam.armLength.toFixed(0)}, socket Z ${cam.socketOffset.z.toFixed(0)}${cam.probeHit ? ', probe hit' : ''}` : ''}`,
         source: 'assumed',
-        note: `CharacterModule.json ${torso.id}.camera_parameters, curves ${rig.curveIds.join(', ')}; on WRF's camera spring (0x14556e040); V switches rigs`,
+        note: `CharacterModule.json ${torso.id}.camera_parameters, curves ${rig.curveIds.join(', ')}; on WRF's camera spring (0x14556e040). Z as the game: a tap swaps the shoulder (the socket's Y mirrored, a cut), held 0.5 s switches shoulder/centre (V switches at once); findings/camera-shoulder-swap-2026-12-10.md`,
       },
       {
         name: 'Field of view',

@@ -63,7 +63,7 @@ export class DriveOverlay {
       `DRIVE MODE: UE 5.4 movement + WRF's rules + exported tuning`,
       `${session.chassisId} (${session.chassisLevel.moduleId} level ${session.chassisLevel.level}) -> ${session.movementType.id}`,
       locked
-        ? 'WASD move, Space jump (hold to fly), Left Shift dash, E repulsor, mouse look, T respawn, N next spawn, 1-6 one tier / 0 game blend, B hitboxes (damage), V shoulder/centre camera, H details (+ aim point), Esc release'
+        ? 'WASD move, Space jump (hold to fly), Left Shift dash, E repulsor, mouse look, T respawn, N next spawn, 1-6 one tier / 0 game blend, B hitboxes (damage), Z tap swap shoulder / hold 0.5 s shoulder-centre camera (V at once), H details (+ aim point), Esc release'
         : 'Click "Fly" (or press F) to capture the mouse and drive',
       '',
       `Speed     ${Math.round(size2D(m.velocity))} cm/s ground, ${Math.round(m.velocity.z)} cm/s vertical`,
@@ -78,7 +78,7 @@ export class DriveOverlay {
         : []),
       `Floor     ${floor.blockingHit ? `${v3(floor.hitResult.impactNormal)} ${floor.isWalkableFloor() ? 'walkable' : 'unwalkable'}, dist ${floor.getDistanceToFloor().toFixed(2)}` : 'none'}`,
       `Tiers     ${m.properties.describe()} of 0-${session.movementType.tiers.length - 1}`,
-      `Camera    ${session.torsoCamera.id} ${session.cameraRigKind === 'side' ? 'shoulder' : 'centre'}${session.lastCamera ? `, arm ${session.lastCamera.armLength.toFixed(0)} cm${session.lastCamera.probeHit ? ' (probe hit)' : ''}` : ''}`,
+      `Camera    ${session.torsoCamera.id} ${session.cameraRigKind === 'side' ? (session.shoulderSide === 1 ? 'right shoulder' : 'left shoulder') : 'centre'}${session.lastCamera ? `, arm ${session.lastCamera.armLength.toFixed(0)} cm${session.lastCamera.probeHit ? ' (probe hit)' : ''}` : ''}`,
       `Aim       ${session.lastAim ? `${session.lastAim.hit ? 'hit' : 'no hit'} at ${(Math.hypot(session.lastAim.point.x - m.location.x, session.lastAim.point.y - m.location.y, session.lastAim.point.z - m.location.z) / 100).toFixed(1)} m from the capsule` : 'not traced yet'}`,
       robot.meshPose
         ? (() => {

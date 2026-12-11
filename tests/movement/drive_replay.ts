@@ -58,7 +58,7 @@ describe.skipIf(!hasCollisionExport)('drive-mode recordings', () => {
     expect(firstMismatch(rec, states)?.frame).toBe(60);
   });
 
-  it('replays the events between frames (respawn, tier, rig)', () => {
+  it('replays the events between frames (respawn, tier, shoulder, rig)', () => {
     // A run made here the way drive mode makes one: the recorder logs the
     // events before the frame they precede.
     const setup = { ...loadRecording(REFERENCE).setup, fullFuel: false };
@@ -70,6 +70,10 @@ describe.skipIf(!hasCollisionExport)('drive-mode recordings', () => {
       if (i === 120) {
         session.setTierOverride(2);
         recorder.event({ kind: 'tier', index: 2 });
+      }
+      if (i === 130) {
+        session.swapShoulder();
+        recorder.event({ kind: 'shoulder' });
       }
       if (i === 150) {
         session.setCameraRig('central');
@@ -87,6 +91,7 @@ describe.skipIf(!hasCollisionExport)('drive-mode recordings', () => {
     const rec = recorder.finish();
     expect(rec.events.map((e) => [e.kind, e.frame])).toEqual([
       ['tier', 120],
+      ['shoulder', 130],
       ['rig', 150],
       ['respawn', 200],
     ]);
@@ -98,6 +103,12 @@ describe.skipIf(!hasCollisionExport)('drive-mode recordings', () => {
     const off = firstMismatch(rec, bare.states)?.frame ?? -1;
     expect(off).toBeGreaterThanOrEqual(120);
     expect(off).toBeLessThanOrEqual(150);
+    // Without the swap alone, the camera and the aim leave it at the swap.
+    const noSwap = replayRecording({
+      ...rec,
+      events: rec.events.filter((e) => e.kind !== 'shoulder'),
+    });
+    expect(firstMismatch(rec, noSwap.states)?.frame).toBe(130);
   });
 
   it('resamples a run to a steady rate, keeping its timing', () => {

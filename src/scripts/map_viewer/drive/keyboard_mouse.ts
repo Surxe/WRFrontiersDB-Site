@@ -8,7 +8,10 @@
  * next spawn pin, H shows the details, B the hitboxes, V switches the camera
  * rig, C starts or stops the run recorder, G shows the floor grid; these are reported through
  * callbacks, as is a change of
- * the pointer lock. The view turns by the game's sensitivity scale per
+ * the pointer lock. Z (the game's Switch Camera Angle) is only reported as
+ * held (`shoulderKey`): drive mode runs the game's hold trigger on it each
+ * frame (camera/shoulder.ts: a tap swaps the shoulder, holding it 0.5 s
+ * switches shoulder/centre). The view turns by the game's sensitivity scale per
  * mouse count (options.ts `sens`); pitch is clamped to +-80 degrees (a
  * Site choice: the game's limit is unread, and the 2026-12-04 mouse logs
  * reach -81.9).
@@ -36,6 +39,10 @@ export const BINDINGS = {
   /** The gear's ability key (the game's default gear binding, Ethan
    * 2026-12-07); the Repulsor is always fitted in drive mode. */
   repulsor: ['KeyE'],
+  /** IA_SwitchViewShoulder's default: Z on QWERTY, and Y / W / ; on the
+   * game's QWERTZ / AZERTY / Dvorak maps, all this physical key
+   * (IMC_CharacterMovementControls). */
+  shoulder: ['KeyZ'],
 } as const;
 
 const FORWARD = new Set<string>(BINDINGS.forward);
@@ -45,6 +52,7 @@ const LEFT = new Set<string>(BINDINGS.left);
 const JUMP = new Set<string>(BINDINGS.jump);
 const DASH = new Set<string>(BINDINGS.dash);
 const REPULSOR = new Set<string>(BINDINGS.repulsor);
+const SHOULDER = new Set<string>(BINDINGS.shoulder);
 
 export interface InputCallbacks {
   /** A digit key: 1-9 use tier 0-8 alone, 0 returns to the game's blend. */
@@ -68,6 +76,9 @@ export interface InputCallbacks {
 
 export class KeyboardMouseInput {
   private readonly held = new Set<string>();
+  /** Z went down since the last `shoulderKey()`: a tap shorter than a
+   * frame still counts for one frame. */
+  private shoulderPressed = false;
   private yaw = 0;
   private pitch = -15;
   private readonly abort = new AbortController();
@@ -89,11 +100,11 @@ export class KeyboardMouseInput {
       signal,
     });
     // A key released while the window is away never sends its keyup.
-    window.addEventListener('blur', () => this.held.clear(), { signal });
+    window.addEventListener('blur', () => this.release(), { signal });
     document.addEventListener(
       'pointerlockchange',
       () => {
-        if (!this.locked) this.held.clear();
+        if (!this.locked) this.release();
         else if (document.activeElement instanceof HTMLElement)
           document.activeElement.blur();
         this.callbacks.onLockChange(this.locked);
@@ -126,6 +137,20 @@ export class KeyboardMouseInput {
     };
   }
 
+  /** Is Z actuated this frame (held, or tapped since the last call)? */
+  shoulderKey(): boolean {
+    const down =
+      this.shoulderPressed || [...SHOULDER].some((k) => this.held.has(k));
+    this.shoulderPressed = false;
+    return down;
+  }
+
+  /** Every key up (focus or the pointer lock lost). */
+  private release(): void {
+    this.held.clear();
+    this.shoulderPressed = false;
+  }
+
   dispose(): void {
     this.abort.abort();
   }
@@ -140,11 +165,14 @@ export class KeyboardMouseInput {
       LEFT.has(code) ||
       JUMP.has(code) ||
       DASH.has(code) ||
-      REPULSOR.has(code)
+      REPULSOR.has(code) ||
+      SHOULDER.has(code)
     ) {
       event.preventDefault();
-      if (down) this.held.add(code);
-      else this.held.delete(code);
+      if (down) {
+        this.held.add(code);
+        if (SHOULDER.has(code)) this.shoulderPressed = true;
+      } else this.held.delete(code);
       return;
     }
     if (!down || event.repeat) return;

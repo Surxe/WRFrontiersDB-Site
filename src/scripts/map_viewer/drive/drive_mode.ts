@@ -58,6 +58,7 @@ import { CapsuleMesh } from './capsule_mesh';
 import { AimMarker, placeRigCamera } from './rig_camera';
 import { resolveTorso } from '../../movement/data/torso_camera';
 import { KeyboardMouseInput } from './keyboard_mouse';
+import { ShoulderSwitchTrigger } from '../../movement/camera/shoulder';
 import {
   DEFAULT_CHASSIS,
   DEGREES_PER_COUNT_PER_PERCENT,
@@ -217,6 +218,8 @@ export class DriveMode {
   private lastFrameStats: FrameStats | null = null;
   private disposed = false;
   private scripted: InputState | null = null;
+  /** Z's hold trigger (IA_SwitchViewShoulder), run once a frame. */
+  private readonly shoulderTrigger = new ShoulderSwitchTrigger();
   /** Collision and start values for the details list. */
   private collisionValues: ValueProvenance[] = [];
   private gaps: KnownGapGroup[] = [];
@@ -272,13 +275,7 @@ export class DriveMode {
           this.overlay.toggleDetails();
           this.wake();
         },
-        onToggleCameraRig: () => {
-          const s = this.session;
-          if (!s) return;
-          s.setCameraRig(s.cameraRigKind === 'side' ? 'central' : 'side');
-          this.recorder?.event({ kind: 'rig', rig: s.cameraRigKind });
-          this.wake();
-        },
+        onToggleCameraRig: () => this.toggleCameraRig(),
         onToggleHitboxes: () =>
           this.robotModel?.setHitboxes(!this.robotModel.hitboxesShown),
         onToggleRecording: () => this.record(this.recorder === null),
@@ -681,6 +678,15 @@ export class DriveMode {
     return start.location;
   }
 
+  /** Shoulder <-> centre camera (V, or Z held 0.5 s as in game). */
+  private toggleCameraRig(): void {
+    const s = this.session;
+    if (!s) return;
+    s.setCameraRig(s.cameraRigKind === 'side' ? 'central' : 'side');
+    this.recorder?.event({ kind: 'rig', rig: s.cameraRigKind });
+    this.wake();
+  }
+
   /** Step and draw; the viewer calls this on every 3D frame while driving
    * and asks for another frame when it returns true. */
   frame(now: number): boolean {
@@ -703,6 +709,15 @@ export class DriveMode {
             dash: false,
             repulsor: false,
           };
+    // Z, as the game's player input: before the movement tick, once a frame.
+    const shoulder = this.shoulderTrigger.tick(
+      !this.scripted && this.input.locked && this.input.shoulderKey(),
+      frameSeconds
+    );
+    if (shoulder === 'swap') {
+      session.swapShoulder();
+      this.recorder?.event({ kind: 'shoulder' });
+    } else if (shoulder === 'switchRig') this.toggleCameraRig();
     if (this.start.options.fullFuel)
       session.robot.fuel.value = session.robot.fuel.maxValue;
     const result = session.update(frameSeconds, input);

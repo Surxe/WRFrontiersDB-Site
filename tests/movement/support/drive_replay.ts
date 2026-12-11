@@ -113,6 +113,7 @@ export function replayRecording(
       const ev = events[e];
       if (ev.kind === 'respawn') session.respawnAt(ev.location, ev.yaw);
       else if (ev.kind === 'tier') session.setTierOverride(ev.index);
+      else if (ev.kind === 'shoulder') session.swapShoulder();
       else session.setCameraRig(ev.rig);
     }
     const { dt, input } = frames[i];
