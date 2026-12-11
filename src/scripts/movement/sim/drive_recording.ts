@@ -8,7 +8,7 @@
  * A recording starts a new attempt: drive mode builds a fresh session at
  * the spawn pin in use (a new robot, the view turned to the pin's yaw), so
  * the replay can build the same one from `setup`. What changes the session
- * during the run outside `update` (T, N, the tier keys, V) is in `events`,
+ * during the run outside `update` (T, N, the tier keys, V, Z) is in `events`,
  * applied before the frame of that index, as drive mode applies them
  * between frames.
  *
@@ -71,7 +71,9 @@ export interface RecordedSetup {
 export type RecordedEvent =
   | { frame: number; kind: 'respawn'; location: Vec3; yaw: number }
   | { frame: number; kind: 'tier'; index: number | null }
-  | { frame: number; kind: 'rig'; rig: CameraRigKind };
+  | { frame: number; kind: 'rig'; rig: CameraRigKind }
+  /** A shoulder swap (a tap of Z; MovementSession.swapShoulder). */
+  | { frame: number; kind: 'shoulder' };
 
 /** The session after a frame's update. */
 export interface RecordedState {
