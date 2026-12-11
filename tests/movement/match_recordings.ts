@@ -509,11 +509,13 @@ describe(`${FISSURE}, exact inputs`, () => {
  * - Terminus: the first 130 frames (the countdown: the game reads 200 m,
  *   InitialTargetDistance, before its first trace; the sim traces from the
  *   first frame); Siren's 345-399, a teammate in line with the crosshair
- *   (191 m against the sim's 181); everything after the ramp's launch
- *   (Siren from 880, Tyr from 504: the flights under the sky roof, open
- *   research, handoff/sky-roof-research.md; there the old sim read 0 m
- *   with its camera inside the ceiling slab, now 660 to 930 m against the
- *   game's 590 to 765);
+ *   (191 m against the sim's 181); Siren after the ramp's launch (880 on:
+ *   the flight to the sky roof, its target dropped above); Tyr from 500, an
+ *   enemy focused to about 860 (above), then the fight after the landing
+ *   (enemy markers by the crosshair; the readout switches between an
+ *   enemy's distance, 479 m at 990, and the scenery). Under the roof the
+ *   old sim read 0 m with its camera inside the ceiling slab; the trace now
+ *   passes the slab (InvisibleWall ignores Visibility);
  * - Fissure: 562-673 and 887-902, a teammate under the crosshair; from
  *   1100 the replay leaves the game's path (the pipe bounce, above).
  */
@@ -562,6 +564,9 @@ const MATCH_SCENERY: [
       { from: 477, to: 498 },
     ],
   ],
+  // The rail graze (above): nudged 7 m across the view at 470, so its aim
+  // from there to the dash is checked on its own (3.5 m at 447 m, 0.8 %).
+  [TYR_RAIL, tyrRail, [{ from: 477, to: 498 }]],
   [
     FISSURE,
     fissure,
