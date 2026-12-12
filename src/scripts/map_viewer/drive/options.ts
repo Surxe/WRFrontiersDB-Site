@@ -228,7 +228,7 @@ export function optionValues(options: DriveOptions): ValueProvenance[] {
             name: 'Legs posed, feet set by hand',
             value: 'legs=',
             source: 'placeholder' as const,
-            note: "an experiment: the game's own Control Rig poses the legs, but the feet stay at fixed offsets from the body, because the game's stepping is not ported",
+            note: "an experiment: the game's own Control Rig poses the legs, but the feet stay at fixed offsets from the body, because the game's stepping is not ported. The hoses are rigid (the game swings them; accepted, Ethan 2026-12-12), and the hitboxes stay in the reference pose. Angler, Artemis, Garuda, Heike, Hitcher, Mesa and Wyrm have their feet 9 to 41 cm off and Alpha its pelvis 250 cm high: their own rigs do that, in UE too, not checked against the game (findings/leg-rigs-2026-12-12.md)",
           },
         ]
       : []),
