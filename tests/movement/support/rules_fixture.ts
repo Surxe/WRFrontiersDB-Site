@@ -12,6 +12,10 @@ import {
   emptyColliderSet,
   type HullCollider,
 } from '../../../src/scripts/movement/collision/exact/colliders';
+import {
+  chassisAnimSettings,
+  type ChassisAnimSettings,
+} from '../../../src/scripts/movement/data/chassis_anim';
 import { parseChassis } from '../../../src/scripts/movement/data/chassis';
 import { parseChassisLevel } from '../../../src/scripts/movement/data/chassis_level';
 import {
@@ -59,6 +63,13 @@ export function readTable(name: string): Record<string, unknown> {
   }
   return table;
 }
+
+/** A chassis's animation settings, as drive mode loads them. */
+export const chassisAnim = (chassisId: string): ChassisAnimSettings =>
+  chassisAnimSettings(chassisId, {
+    characterModules: readTable('CharacterModule'),
+    chassisAnimations: readTable('ChassisAnimation'),
+  });
 
 export const LOKI = 'BP_Module_Loki_Chassis.0';
 /** Any map: every map's GravityZ and TerminalVelocity are the same. */

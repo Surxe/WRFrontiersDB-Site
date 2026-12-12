@@ -37,7 +37,10 @@ import {
 } from '../../movement/known_gaps';
 import { resolveChassis } from '../../movement/data/chassis_list';
 import { checkLevel } from '../../movement/data/chassis_level';
-import { chassisAnimSettings } from '../../movement/data/chassis_anim';
+import {
+  chassisAnimSettings,
+  type ChassisAnimTables,
+} from '../../movement/data/chassis_anim';
 import { pelvisPivot } from '../../movement/data/model_pivot';
 import type { MeshPoseSetup } from '../../movement/rules/robot_character';
 import type { ModuleModel } from '../../../types/model';
@@ -322,7 +325,10 @@ export class DriveMode {
     this.overlay.showStatus('Loading movement data and collision...');
     const table = (name: string): Promise<Record<string, unknown>> =>
       fetchJson<Record<string, unknown>>(`${dataRoot}/Objects/${name}.json`);
-    const characterModules = await table('CharacterModule');
+    const [characterModules, chassisAnimations] = await Promise.all([
+      table('CharacterModule'),
+      table('ChassisAnimation'),
+    ]);
     // The chassis whose movement, model and hitboxes are shown.
     const chassisId = resolveChassis(
       characterModules,
@@ -471,7 +477,10 @@ export class DriveMode {
           note: "the game's chassis readout: km/h, a whole number, the 3D speed (a standing jump reads 0 to 53 km/h), (firing range K2, findings/firing-range-2026-11-29.md). The game's readout holds a sample for 0.1 s (findings/techs-linux-2026-12-04.md section 6); this HUD does not, and cm/s is the simulator's extra",
         },
       ],
-      meshPose: this.meshPoseSetup(chassisId, model, characterModules),
+      meshPose: this.meshPoseSetup(chassisId, model, {
+        characterModules,
+        chassisAnimations,
+      }),
       torsoId,
       cameraRig: options.camera,
     };
@@ -633,13 +642,13 @@ export class DriveMode {
     return `spawn ${this.spawnIndex + 1} of ${spawns.length}${which}: T respawn, N next`;
   }
 
-  /** The mesh pose's inputs: the chassis animation values (a labelled
-   * stand-in) and the model's `Pelvis` pivot. Null (no model drawn) when
+  /** The mesh pose's inputs: the chassis animation values and the
+   * model's `Pelvis` pivot. Null (no model drawn) when
    * the model did not load or the chassis has no values. */
   private meshPoseSetup(
     chassisId: string,
     model: ModuleModel | null,
-    characterModules: Readonly<Record<string, unknown>>
+    tables: ChassisAnimTables
   ): MeshPoseSetup | null {
     if (!model) return null;
     const pivot = pelvisPivot(model.bones);
@@ -649,7 +658,7 @@ export class DriveMode {
     }
     try {
       return {
-        settings: chassisAnimSettings(chassisId, characterModules),
+        settings: chassisAnimSettings(chassisId, tables),
         pivot,
       };
     } catch (err) {

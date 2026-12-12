@@ -350,8 +350,8 @@ export class MeshPose {
       {
         name: 'Chassis animation values',
         value: `${s.animClass}: R ${s.minMaxPelvisOffset}, walk K (${s.walking.stiffness.join(', ')}) D (${s.walking.damping.join(', ')}), step ${s.walkStepLengthMax}, drag clamp ${s.dragDownToFootsClamp}, fly blend ${s.flyStateBlendTime} s`,
-        source: 'assumed',
-        note: 'data stand-in: the probe of the chassis ABP_* class defaults (findings/mesh-spring-damper.md part 5), embedded until the Exporter and Parser carry them',
+        source: 'data',
+        note: "ChassisAnimation.json: the chassis's animation Blueprint over ABP_Master_Chassis; what neither sets (fly blend, drag clamp, step on some chassis) is the native constructor's (0x145161f80)",
       },
       {
         name: 'Model pivot',
@@ -363,7 +363,7 @@ export class MeshPose {
         name: 'Jump reaction',
         value: `${s.groundJump.duration} s, ${s.groundJump.scale} cm x Curve_Jump_Animation_Float${r.reactions > 0 ? ` (${r.reactions} playing)` : ''}`,
         source: 'data',
-        note: `CharacterModule.json jump_reaction.ground (${s.animClass}'s GroundJumpSettings); added at the Jump Jet jump start (0x14532c57d), evaluated as read (0x1455aaaa0, 0x145583b40)`,
+        note: `ChassisAnimation.json ground_jump (${s.animClass}'s GroundJumpSettings); added at the Jump Jet jump start (0x14532c57d), evaluated as read (0x1455aaaa0, 0x145583b40)`,
       },
       {
         name: 'Model placement',
@@ -380,7 +380,6 @@ export const MESH_POSE_KNOWN_GAPS: readonly string[] = [
   'No leg animation: the model is the reference pose, so with the pelvis sway (ported exactly) the feet are not planted: up to about 0.5 m below the floor accelerating, 1 m stopping, 2 to 3 m walking up or down a 20-degree slope (findings/mesh-spring-damper.md part 6). The pelvis and everything on it are where the game puts them.',
   "Jump dip: the mesh dips by the jump reaction as the game moves it (read, findings/mesh-spring-damper.md part 6), but the game draws the body less low: on a settled standing jump (TECH-reppush-Siren-13-1, the second jump) the torso goes down 89 px on screen where the sim goes 125, with the start and the end of the dip within about a pixel (findings/jump-reaction-2026-12-12.md). The likely cause is the chassis animation instance's own pelvis spring (0x1453c37d0), which moves the Pelvis bone inside the mesh and is not ported (the leg animation).",
   "Landing sweep (0x1455a8d80): run at once on the static world and applied at the next update, as the game's async trace is; the reset 0x1455a924e is taken to clear the hit, the misses and the distance, and the ground's clear (0x1455a0680) to run every update on the ground (findings/static-gaps.md section 10).",
-  'Chassis animation values (pelvis springs, step length, drag clamp, fly blend time, surface curves, jump settings) are a data stand-in from a probe export of the chassis ABP_* Blueprints until the Exporter and Parser carry them (06-open-items.md, Chores).',
   "Module attach: the chassis Pelvis component is taken to sit at the robot mesh's origin (every chassis's data says so); the runtime attach call is unread (part 6 Unknowns).",
   'Only the chassis is drawn: the torso aims at the camera on its own (unread), so torso, shoulders and weapons are not shown.',
   'Firing range Y4, by eye: after a 180-degree camera flick with W held the legs come round 2.5 to 3.0 s in; the simulated mesh is within 20 degrees of the capsule at 2.9 s and within 3 at 3.4 s (no frame-exact reading of the legs). The accelerating and stopping pitch, the pelvis offset and the 20-degree slope walk are unmeasured (findings/firing-range-2026-11-29.md, Y4).',
