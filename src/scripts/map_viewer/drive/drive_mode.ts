@@ -48,6 +48,7 @@ import {
   parseSpawnDuration,
 } from '../../movement/data/character';
 import { parseCameraSpring } from '../../movement/data/camera_spring';
+import { parseLandedCameraShake } from '../../movement/data/camera_shake';
 import { parseMapPhysics } from '../../movement/data/map_physics';
 import { worldSetup } from '../../movement/world_setup';
 import { vec, size, size2D, sub, type Vec3 } from '../../movement/math/vec';
@@ -444,6 +445,7 @@ export class DriveMode {
       abilities,
       fuel: parseFuelResource(characters),
       cameraSpring: parseCameraSpring(characters),
+      landedCameraShake: parseLandedCameraShake(characters),
       chassisId,
       level: options.level,
       // Always fitted, at its highest level (Ethan, 2026-12-07: no gear
@@ -469,7 +471,7 @@ export class DriveMode {
           note: "the game's chassis readout: km/h, a whole number, the 3D speed (a standing jump reads 0 to 53 km/h), (firing range K2, findings/firing-range-2026-11-29.md). The game's readout holds a sample for 0.1 s (findings/techs-linux-2026-12-04.md section 6); this HUD does not, and cm/s is the simulator's extra",
         },
       ],
-      meshPose: this.meshPoseSetup(chassisId, model),
+      meshPose: this.meshPoseSetup(chassisId, model, characterModules),
       torsoId,
       cameraRig: options.camera,
     };
@@ -636,7 +638,8 @@ export class DriveMode {
    * the model did not load or the chassis has no values. */
   private meshPoseSetup(
     chassisId: string,
-    model: ModuleModel | null
+    model: ModuleModel | null,
+    characterModules: Readonly<Record<string, unknown>>
   ): MeshPoseSetup | null {
     if (!model) return null;
     const pivot = pelvisPivot(model.bones);
@@ -645,7 +648,10 @@ export class DriveMode {
       return null;
     }
     try {
-      return { settings: chassisAnimSettings(chassisId), pivot };
+      return {
+        settings: chassisAnimSettings(chassisId, characterModules),
+        pivot,
+      };
     } catch (err) {
       console.warn('[movement]', err);
       return null;
@@ -751,7 +757,7 @@ export class DriveMode {
     );
     // The game's camera at the drawn location (between fixed steps it
     // differs from the one the aim was traced from).
-    placeRigCamera(this.ctx.camera, session.camera(center, input));
+    placeRigCamera(this.ctx.camera, session.view(center, input));
     this.aimMarker.update(session.lastAim, center, this.overlay.detailsShown);
 
     const robot = session.robot;
@@ -882,6 +888,8 @@ export class DriveMode {
     this.aimMarker.group.removeFromParent();
     this.aimMarker.dispose();
     this.ctx.camera.fov = this.viewerFov;
+    // A shake's roll tilts it (rig_camera.ts).
+    this.ctx.camera.up.set(0, 1, 0);
     this.ctx.camera.updateProjectionMatrix();
     this.boundaryMesh?.dispose();
     this.boundaryMesh = null;

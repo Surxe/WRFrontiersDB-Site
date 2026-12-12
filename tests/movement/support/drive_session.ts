@@ -17,6 +17,7 @@ import {
 } from '../../../src/scripts/movement/data/character';
 import { chassisAnimSettings } from '../../../src/scripts/movement/data/chassis_anim';
 import { parseCameraSpring } from '../../../src/scripts/movement/data/camera_spring';
+import { parseLandedCameraShake } from '../../../src/scripts/movement/data/camera_shake';
 import { parseMapPhysics } from '../../../src/scripts/movement/data/map_physics';
 import { pelvisPivot } from '../../../src/scripts/movement/data/model_pivot';
 import type { Vec3 } from '../../../src/scripts/movement/math/vec';
@@ -73,7 +74,13 @@ export function driveSession(options: DriveSessionOptions): MovementSession {
     const model = readModel(options.chassisId);
     const pivot = pelvisPivot(model.bones);
     if (!pivot) throw new Error(`${options.chassisId}: no Pelvis bone`);
-    meshPose = { settings: chassisAnimSettings(options.chassisId), pivot };
+    meshPose = {
+      settings: chassisAnimSettings(
+        options.chassisId,
+        readTable('CharacterModule')
+      ),
+      pivot,
+    };
   }
   return new MovementSession({
     collision: options.world,
@@ -95,6 +102,7 @@ export function driveSession(options: DriveSessionOptions): MovementSession {
       : null,
     fuel: parseFuelResource(characters),
     cameraSpring: parseCameraSpring(characters),
+    landedCameraShake: parseLandedCameraShake(characters),
     chassisId: options.chassisId,
     level: options.level ?? null,
     spawnDuration: options.spawnDuration ?? null,

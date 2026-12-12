@@ -27,6 +27,9 @@ import { rotatorRotateVector } from '../math/ue_rotation';
 /** CameraArm3P's ProbeSize in BP_Character (cm), the sphere the arm sweeps. */
 export const PROBE_SIZE = 100;
 
+/** Stock DefaultFOV, horizontal at the stock 4:3 aspect, degrees. */
+export const DEFAULT_FOV = 90;
+
 /** The view the camera looks along: UE degrees, pitch positive up. Roll
  * (absent: 0) comes only from the rotation lag's slerp. */
 export interface ViewRotation {

@@ -280,7 +280,7 @@ describe('mesh spring-damper: yaw (part 4)', () => {
 
 // ---- The pelvis sway and its tilt (part 5) ----
 
-const LOKI_ANIM = chassisAnimSettings(LOKI);
+const LOKI_ANIM = chassisAnimSettings(LOKI, readTable('CharacterModule'));
 /** The script's Loki pivot (SKEL, same as the mesh skeleton for Loki). */
 const LOKI_PIVOT = vec(0, 0, 651.96765);
 
@@ -652,24 +652,43 @@ describe('the pivot and the chassis animation values (data)', () => {
       .map(([id]) => id);
     expect(twoLegged.length).toBe(38);
     for (const id of twoLegged)
-      expect(() => chassisAnimSettings(id)).not.toThrow();
-    expect(() => chassisAnimSettings('BP_Module_Kernel_Chassis.0')).toThrow(
-      /two-legged/
-    );
-    expect(() => chassisAnimSettings('BP_Module_Spider_Chassis.0')).toThrow();
+      expect(() =>
+        chassisAnimSettings(id, readTable('CharacterModule'))
+      ).not.toThrow();
+    expect(() =>
+      chassisAnimSettings(
+        'BP_Module_Kernel_Chassis.0',
+        readTable('CharacterModule')
+      )
+    ).toThrow(/two-legged/);
+    expect(() =>
+      chassisAnimSettings(
+        'BP_Module_Spider_Chassis.0',
+        readTable('CharacterModule')
+      )
+    ).toThrow();
     expect(CHASSIS_ANIM_SOURCE).toMatch(/probe/);
   });
 
   it("applies the probe's per-chassis overrides", () => {
-    const grim = chassisAnimSettings('BP_Module_Grim_Chassis.0');
+    const grim = chassisAnimSettings(
+      'BP_Module_Grim_Chassis.0',
+      readTable('CharacterModule')
+    );
     expect(grim.walking.stiffness).toEqual([4.5, 4.5, 2]);
     expect(grim.flyStateBlendTime).toBe(1.8);
     expect(grim.walkStepLengthMax).toBe(1350);
     expect(
-      chassisAnimSettings('BP_Module_Siren_Chassis.0').dragDownToFootsClamp
+      chassisAnimSettings(
+        'BP_Module_Siren_Chassis.0',
+        readTable('CharacterModule')
+      ).dragDownToFootsClamp
     ).toBe(100);
     expect(
-      chassisAnimSettings('BP_Module_RelicBulgasari_Chassis.0').animClass
+      chassisAnimSettings(
+        'BP_Module_RelicBulgasari_Chassis.0',
+        readTable('CharacterModule')
+      ).animClass
     ).toBe('ABP_Bulgasari_Chassis_C');
     expect(LOKI_ANIM.walking).toEqual({
       stiffness: [6, 6, 2],
@@ -692,7 +711,10 @@ export function posedRobot(chassisId = LOKI): RobotCharacter {
     parseJetpack(readTable('Ability'), readTable('CharacterModule'), chassisId),
     parseDash(readTable('Ability'), readTable('CharacterModule'), chassisId),
     chassisFuel(chassisId),
-    { settings: chassisAnimSettings(chassisId), pivot: pivotOf(chassisId) }
+    {
+      settings: chassisAnimSettings(chassisId, readTable('CharacterModule')),
+      pivot: pivotOf(chassisId),
+    }
   );
   robot.respawn(location);
   return robot;

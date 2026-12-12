@@ -1,7 +1,8 @@
 /**
  * Drive mode's view: the three.js camera where the torso's spring-arm rig
  * puts the game's camera (movement/camera/spring_arm.ts), looking along the
- * view, with the game's field of view: stock DefaultFOV 90 at the stock
+ * view with the landing's shake on it (camera/camera_shake.ts), with the
+ * game's field of view: stock DefaultFOV 90 at the stock
  * 4:3 DefaultAspectRatio, held vertically (the game's config sets
  * AspectRatio_MaintainYFOV), so 73.74 degrees vertical at any aspect
  * (measured: findings/d1b-lane-floor-2026-12-02.md). three's `fov` is
@@ -13,27 +14,37 @@
  */
 import * as THREE from 'three';
 import { ueDirection } from '../../viewer3d/stage';
-import type { CameraPlacement } from '../../movement/camera/spring_arm';
+import type { CameraView } from '../../movement/camera/camera_shake';
+import { rotatorRotateVector } from '../../movement/math/ue_rotation';
+import { DEFAULT_FOV } from '../../movement/camera/spring_arm';
 import type { AimTrace } from '../../movement/camera/aim_trace';
-import { addScaled, type Vec3 } from '../../movement/math/vec';
+import { addScaled, vec, type Vec3 } from '../../movement/math/vec';
 
 const RAD = Math.PI / 180;
 
-/** The game's vertical field of view, degrees. */
-export const VERTICAL_FOV =
-  (2 * Math.atan(Math.tan((90 * RAD) / 2) / (4 / 3))) / RAD;
+/** The vertical field of view of the game's (horizontal at 4:3), degrees. */
+export const verticalFov = (fov: number): number =>
+  (2 * Math.atan(Math.tan((fov * RAD) / 2) / (4 / 3))) / RAD;
+export const VERTICAL_FOV = verticalFov(DEFAULT_FOV);
 
 export function placeRigCamera(
   camera: THREE.PerspectiveCamera,
-  placement: CameraPlacement
+  view: CameraView
 ): void {
-  if (Math.abs(camera.fov - VERTICAL_FOV) > 1e-6) {
-    camera.fov = VERTICAL_FOV;
+  const fov = verticalFov(view.fov);
+  if (Math.abs(camera.fov - fov) > 1e-6) {
+    camera.fov = fov;
     camera.updateProjectionMatrix();
   }
-  const { location, forward } = placement;
-  const at = addScaled(location, forward, 1000);
+  const { location, rotation } = view;
+  const at = addScaled(
+    location,
+    rotatorRotateVector(rotation, vec(1, 0, 0)),
+    1000
+  );
+  const up = rotatorRotateVector(rotation, vec(0, 0, 1));
   camera.position.copy(ueDirection([location.x, location.y, location.z]));
+  camera.up.copy(ueDirection([up.x, up.y, up.z]));
   camera.lookAt(ueDirection([at.x, at.y, at.z]));
 }
 

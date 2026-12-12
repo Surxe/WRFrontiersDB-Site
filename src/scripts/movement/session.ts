@@ -31,9 +31,14 @@ import {
   type CameraRigKind,
   type TorsoCamera,
 } from './data/torso_camera';
-import { placeCamera, type CameraPlacement } from './camera/spring_arm';
+import {
+  DEFAULT_FOV,
+  placeCamera,
+  type CameraPlacement,
+} from './camera/spring_arm';
 import { CameraSpring } from './camera/camera_spring';
 import { easeArmRotation } from './camera/rotation_lag';
+import { CameraShakes, type CameraView } from './camera/camera_shake';
 import {
   mirroredRig,
   shoulderSide,
@@ -41,6 +46,7 @@ import {
 } from './camera/shoulder';
 import type { Rotator } from './math/ue_rotation';
 import type { CameraSpringData } from './data/camera_spring';
+import type { LandedCameraShake } from './data/camera_shake';
 import { traceAim, type AimTrace } from './camera/aim_trace';
 import { FixedStep } from './sim/fixed_step';
 import {
@@ -111,6 +117,9 @@ export interface SessionOptions {
   torsoId?: string | null;
   /** BP_Character's camera spring (`Character.json`). */
   cameraSpring: CameraSpringData;
+  /** BP_Character's landing camera shake (`Character.json`); null or absent:
+   * none (the view only, the movement and the aim do not read it). */
+  landedCameraShake?: LandedCameraShake | null;
   /** Which of the torso's rigs: the shoulder camera (`side`, the game's
    * default view) or the centre camera; absent: `side`. */
   cameraRig?: CameraRigKind;
@@ -155,6 +164,8 @@ export class MovementSession {
    * shoulder swap; every spawn and rig switch puts back the torso's own. */
   private socketSign: ShoulderSign = 1;
   private readonly spring: CameraSpring;
+  /** The player camera's shakes: the drawn view only. */
+  readonly shakes = new CameraShakes();
   /** The arm's PreviousDesiredRot: its eased rotation after the last
    * movement update (camera/rotation_lag.ts); null until the first, and
    * after a respawn or a rig switch. */
@@ -238,6 +249,10 @@ export class MovementSession {
       options.spawnDuration ?? null,
       this.talents
     );
+    const landed = options.landedCameraShake;
+    if (landed)
+      this.movement.onLanded = () =>
+        this.shakes.landed(landed, this.movement.lastUpdateVelocity.z);
     this.spawn = { location: options.spawn, yaw: options.spawnYaw ?? 0 };
     this.robot.respawn(this.spawn.location, this.spawn.yaw);
     this.loop =
@@ -372,6 +387,18 @@ export class MovementSession {
     );
   }
 
+  /** The view to draw with the pawn root at `location`: the camera with
+   * the landing's shake on it, as the player's camera manager makes it. The
+   * rotation lag's small roll is left out (camera/known_gaps.ts). */
+  view(location: Vec3, input: InputState): CameraView {
+    const { pitch, yaw } = this.cameraRotation(input);
+    return this.shakes.apply({
+      location: this.camera(location, input).location,
+      rotation: { pitch, yaw, roll: 0 },
+      fov: DEFAULT_FOV,
+    });
+  }
+
   /** Simulate `frameSeconds` with this frame's input. */
   update(frameSeconds: number, input: InputState): FrameStats {
     const began = performance.now();
@@ -451,6 +478,8 @@ export class MovementSession {
     // step's accumulator not full): the camera and the aim still follow
     // the view.
     if (!traced) this.traceAim(input);
+    // The camera manager runs last in the frame, with the frame's time.
+    if (frameSeconds > 0) this.shakes.update(fixupDeltaSeconds(frameSeconds));
     return {
       fellOutOfWorld,
       steps,
@@ -491,6 +520,7 @@ export class MovementSession {
     // camera (0x1453f8470).
     this.socketSign = 1;
     this.resetCamera(location);
+    this.shakes.clear();
     this.previous = location;
     this.loop?.reset();
   }
@@ -567,6 +597,7 @@ export class MovementSession {
         source: 'finding',
         note: 'stock DefaultFOV 90 at 4:3, AspectRatio_MaintainYFOV in DefaultEngine.ini; measured in D1b (findings/d1b-lane-floor-2026-12-02.md)',
       },
+      ...this.shakeValues(),
       {
         name: 'Aim point',
         value: aim
@@ -574,6 +605,19 @@ export class MovementSession {
           : 'traced every update',
         source: 'assumed',
         note: "STargetComponent::CalculateTarget (0x14567c710): a line trace along the camera view from the robot's depth to 2 km; the dash aims at it (findings/aim-point-and-camera.md)",
+      },
+    ];
+  }
+
+  private shakeValues(): ValueProvenance[] {
+    const s = this.options.landedCameraShake;
+    if (!s) return [];
+    return [
+      {
+        name: 'Landing camera shake',
+        value: `${s.shake.id} from ${s.minSpeed} cm/s down, ${s.lightShake.id} from ${s.minSpeedLight}${this.shakes.playing ? ` (${this.shakes.playing} playing)` : ''}`,
+        source: 'data',
+        note: 'Character.json BP_Character.0 landed_camera_shake; ASCharacter::Landed (0x145595c00), the stock shake patterns; the view only, not the aim (findings/jump-reaction-2026-12-12.md)',
       },
     ];
   }
