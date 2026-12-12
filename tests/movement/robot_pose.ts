@@ -62,7 +62,7 @@ function robot(): RobotCharacter {
     parseJetpack(readTable('Ability'), readTable('CharacterModule'), LOKI),
     parseDash(readTable('Ability'), readTable('CharacterModule'), LOKI),
     chassisFuel(LOKI),
-    { settings: chassisAnimSettings(LOKI), pivot }
+    { settings: chassisAnimSettings(LOKI, readTable('CharacterModule')), pivot }
   );
   r.respawn(location);
   return r;

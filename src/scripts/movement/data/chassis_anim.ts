@@ -1,11 +1,13 @@
 /**
- * The chassis animation Blueprints' pelvis-sway values the mesh pose reads
+ * The chassis animation Blueprints' values the mesh pose reads: the jump
+ * reaction from the data (`CharacterModule.json` `jump_reaction`, the
+ * Parser's chassis_animation.py), the pelvis-sway values still from a table
  * (`USMasterChassisAnimInstance` class defaults: `ABP_Master_Chassis_C` and
  * each `ABP_<Robot>_Chassis_C`).
  *
- * DATA STAND-IN (labelled in the H list): the Exporter skips the chassis
- * `ABP_*` assets, so the published data does not carry these yet
- * (`06-open-items.md`, Chores). The values are the table of
+ * DATA STAND-IN (labelled in the H list) for everything but the jump
+ * reaction: the Parser does not merge these fields yet
+ * (handoff/chassis-animation.md part A). The values are the table of
  * findings/mesh-spring-damper.md "Research part 5", "Chassis animation
  * Blueprint values (probe)", read from a throwaway probe export of the
  * 2026-11-05 build; fields no Blueprint sets are the
@@ -27,7 +29,8 @@ export interface PelvisSpringSettings {
   lean: XYZ;
 }
 
-/** A jump reaction's settings (`GroundJumpSettings`). */
+/** A jump reaction's settings: `GroundJumpSettings` (the Jump Jet) or
+ * `InAirJumpSettings` (a multi-jump in the air). */
 export interface JumpReactionSettings {
   duration: number;
   /** `PelvisJumpAddition`, cm. */
@@ -36,6 +39,57 @@ export interface JumpReactionSettings {
   zCurve: RichCurve;
   /** `JumpingXPelvisTrajectory`: empty for every two-legged chassis. */
   xCurve: RichCurve;
+}
+
+export interface JumpReactions {
+  ground: JumpReactionSettings;
+  inAir: JumpReactionSettings;
+}
+
+/** An empty FRichCurve: evaluates to 0. */
+const NO_CURVE: RichCurve = {
+  keys: [],
+  preInfinity: 'constant',
+  postInfinity: 'constant',
+  defaultValue: null,
+};
+
+function parseJumpSettings(value: unknown, where: string) {
+  const raw = value as Record<string, unknown> | undefined;
+  if (
+    !raw ||
+    typeof raw.duration !== 'number' ||
+    typeof raw.pelvis_addition !== 'number'
+  )
+    throw new Error(`${where}: missing duration or pelvis_addition`);
+  // The Parser leaves out a trajectory with no keys.
+  const trajectory = (key: string): RichCurve =>
+    raw[key] === undefined
+      ? NO_CURVE
+      : parseRichCurve(raw[key], `${where}.${key}`);
+  return {
+    duration: raw.duration,
+    scale: raw.pelvis_addition,
+    zCurve: trajectory('z_trajectory'),
+    xCurve: trajectory('x_trajectory'),
+  };
+}
+
+/** A chassis's jump reactions (`CharacterModule.json` `jump_reaction`). */
+export function parseJumpReactions(
+  characterModules: Readonly<Record<string, unknown>>,
+  chassisId: string
+): JumpReactions {
+  const where = `CharacterModule.json ${chassisId}.jump_reaction`;
+  const module = characterModules[chassisId] as
+    | { jump_reaction?: Record<string, unknown> }
+    | undefined;
+  const raw = module?.jump_reaction;
+  if (!raw) throw new Error(`${where}: missing from the data`);
+  return {
+    ground: parseJumpSettings(raw.ground, `${where}.ground`),
+    inAir: parseJumpSettings(raw.in_air, `${where}.in_air`),
+  };
 }
 
 export interface ChassisAnimSettings {
@@ -55,7 +109,10 @@ export interface ChassisAnimSettings {
    * (pitch). */
   surfaceRollCurve: RichCurve;
   surfacePitchCurve: RichCurve;
+  /** The Jump Jet's reaction (key 0). */
   groundJump: JumpReactionSettings;
+  /** A mid-air multi-jump's (any other key); no MVP chassis has one. */
+  inAirJump: JumpReactionSettings;
 }
 
 const cubic = (
@@ -93,20 +150,7 @@ const SURFACE_PITCH = curve(
   ],
   `${SOURCE}: PelvisRollPitchAngleDependingOnSurfaceAngleScaling Y`
 );
-/** `/Game/Sparrow/TechAnim/Curves/Curve_Jump_Animation_Float` (2026-11-05
- * export). */
-const JUMP_Z = curve(
-  [
-    cubic(0, 0, 0, 0),
-    cubic(0.20717996, -0.38193074, -2.5484064, -2.548407),
-    cubic(0.7, -0.45000002, 2.437186, 2.437191),
-    cubic(1, 0, 0, 0),
-  ],
-  'Curve_Jump_Animation_Float'
-);
-const EMPTY = curve([], `${SOURCE}: JumpingXPelvisTrajectory`);
-
-const MASTER: ChassisAnimSettings = {
+const MASTER: Omit<ChassisAnimSettings, 'groundJump' | 'inAirJump'> = {
   animClass: 'ABP_Master_Chassis_C',
   minMaxPelvisOffset: 255,
   walking: {
@@ -127,7 +171,6 @@ const MASTER: ChassisAnimSettings = {
   walkStepLengthMax: 1000,
   surfaceRollCurve: SURFACE_ROLL,
   surfacePitchCurve: SURFACE_PITCH,
-  groundJump: { duration: 1.2, scale: 350, zCurve: JUMP_Z, xCurve: EMPTY },
 };
 
 interface Override {
@@ -211,7 +254,10 @@ export function chassisName(chassisId: string): string | null {
  * The chassis animation values for a chassis id. Fails loudly for a
  * chassis the probe did not cover (four-legged, monowheel, a new one).
  */
-export function chassisAnimSettings(chassisId: string): ChassisAnimSettings {
+export function chassisAnimSettings(
+  chassisId: string,
+  characterModules: Readonly<Record<string, unknown>>
+): ChassisAnimSettings {
   const name = chassisName(chassisId);
   const o = name ? CHASSIS[name] : undefined;
   if (!name || !o) {
@@ -219,8 +265,11 @@ export function chassisAnimSettings(chassisId: string): ChassisAnimSettings {
       `${chassisId}: no chassis animation values (${SOURCE} covers the two-legged chassis only)`
     );
   }
+  const jump = parseJumpReactions(characterModules, chassisId);
   return {
     ...MASTER,
+    groundJump: jump.ground,
+    inAirJump: jump.inAir,
     animClass: `ABP_${o.animOf ?? name}_Chassis_C`,
     walking: {
       ...MASTER.walking,

@@ -160,10 +160,18 @@ export class MeshPose {
     );
   }
 
-  /** The Jump Jet's jump start (`0x14532c57d`): key 0,
-   * `GroundJumpSettings`; the bone is the pivot (identity attach). */
-  jumpStarted(): void {
-    this.reaction.add(this.settings.groundJump, this.pivot);
+  /**
+   * A jump started (`0x1455a5050(key)`, two callers): the Jump Jet's
+   * (`0x14532c57d`, key 0: `GroundJumpSettings`) or a multi-jump's
+   * (`0x1453286a0`, USMultiJumpAbility: its `bLastJumpWasInAir`, so
+   * `InAirJumpSettings` when it jumped in the air; four-legged, 1.0). The
+   * bone is the pivot (identity attach).
+   */
+  jumpStarted(inAir = false): void {
+    this.reaction.add(
+      inAir ? this.settings.inAirJump : this.settings.groundJump,
+      this.pivot
+    );
   }
 
   /** Step 3, from the PhysicsRotation hook. */
@@ -354,8 +362,8 @@ export class MeshPose {
       {
         name: 'Jump reaction',
         value: `${s.groundJump.duration} s, ${s.groundJump.scale} cm x Curve_Jump_Animation_Float${r.reactions > 0 ? ` (${r.reactions} playing)` : ''}`,
-        source: 'assumed',
-        note: 'GroundJumpSettings from the ABP probe (part 5), the curve from the export; added at the Jump Jet jump start (part 6)',
+        source: 'data',
+        note: `CharacterModule.json jump_reaction.ground (${s.animClass}'s GroundJumpSettings); added at the Jump Jet jump start (0x14532c57d), evaluated as read (0x1455aaaa0, 0x145583b40)`,
       },
       {
         name: 'Model placement',
@@ -370,6 +378,7 @@ export class MeshPose {
 /** The mesh pose's known gaps, for the H list. */
 export const MESH_POSE_KNOWN_GAPS: readonly string[] = [
   'No leg animation: the model is the reference pose, so with the pelvis sway (ported exactly) the feet are not planted: up to about 0.5 m below the floor accelerating, 1 m stopping, 2 to 3 m walking up or down a 20-degree slope (findings/mesh-spring-damper.md part 6). The pelvis and everything on it are where the game puts them.',
+  "Jump dip: the mesh dips by the jump reaction as the game moves it (read, findings/mesh-spring-damper.md part 6), but the game draws the body less low: on a settled standing jump (TECH-reppush-Siren-13-1, the second jump) the torso goes down 89 px on screen where the sim goes 125, with the start and the end of the dip within about a pixel (findings/jump-reaction-2026-12-12.md). The likely cause is the chassis animation instance's own pelvis spring (0x1453c37d0), which moves the Pelvis bone inside the mesh and is not ported (the leg animation).",
   "Landing sweep (0x1455a8d80): run at once on the static world and applied at the next update, as the game's async trace is; the reset 0x1455a924e is taken to clear the hit, the misses and the distance, and the ground's clear (0x1455a0680) to run every update on the ground (findings/static-gaps.md section 10).",
   'Chassis animation values (pelvis springs, step length, drag clamp, fly blend time, surface curves, jump settings) are a data stand-in from a probe export of the chassis ABP_* Blueprints until the Exporter and Parser carry them (06-open-items.md, Chores).',
   "Module attach: the chassis Pelvis component is taken to sit at the robot mesh's origin (every chassis's data says so); the runtime attach call is unread (part 6 Unknowns).",

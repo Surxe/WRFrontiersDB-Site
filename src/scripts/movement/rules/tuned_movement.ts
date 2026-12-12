@@ -78,7 +78,7 @@ export const RULES_KNOWN_GAPS: readonly string[] = [
   "Wall-hit slowdown on vertical walls: UE often takes StepUp's path where the port slides (engine gap, parallel contacts, D23/D25); the slowdown still applies (the foot ends within 1 cm) but its direction follows the port's slide.",
   'Turning, ported from the code: measured for Loki at top speed (firing range Y1: the backpedal and its forced turn at 61 km/h; Y2: a 90-degree snap along a world axis bottoms at 66 to 71 km/h against 67.5; tests/movement/rules/firing_range.ts). The per-world-axis friction weight (Y3) is supported by two diagonal turns, not proven (their turn angles are unmeasured); turns at walking speed are unmeasured.',
   'Scope of the measurements: the firing range (and one Bastion take, G1b) with Loki, Siren, Artemis and Tyr; whether any rule is map- or mode-specific, and how a live match differs, is unmeasured (todo t-0238).',
-  "Stat channels (findings/talent-buffs-2026-12-08.md, rules/stat_channel.ts): MaxSpeed and MaxAcceleration run their modifiers as the game does (Multiply, then Grow on the value entering its list, then Add, then Set). RotationRateYaw and Friction pass values through: nothing in the MVP buffs them. Power-ups (BP_PowerUp_TeamSpeedBoost and others) are not modelled.",
+  'Stat channels (findings/talent-buffs-2026-12-08.md, rules/stat_channel.ts): MaxSpeed and MaxAcceleration run their modifiers as the game does (Multiply, then Grow on the value entering its list, then Add, then Set). RotationRateYaw and Friction pass values through: nothing in the MVP buffs them. Power-ups (BP_PowerUp_TeamSpeedBoost and others) are not modelled.',
   "Pilot talents (an option, off unless asked; drive mode has no pilot): Frontliner (Idy Demerost's level 5, DA_Talent_Ult_Idy) is read and ported: Grow 0.2 (its SpeedBoostTalents stat) on MaxSpeed and MaxAcceleration for 10 s from a tagged gear's activation (the Repulsor; not the dash or Jump Jet), Reactivate restarting the 10 s. Measured on Terminus 2026-12-08 (MATCH-Terminus-repramp-Tyr-13-1): starts on the HUD's activation frame, the landed walk 125 then 104 km/h with the drop within a readout hold of the sim's end (tests/movement/match_recordings.ts). It Takes Two (Multiply 1.15 for 15 s) is ported but starts only when a caller triggers it (the sim has no assists). Gear Hacker, Gearhead and Parasite Protocol do not move the robot. Assumed, not read: the timer manager ticks after the frame's movement (UE's order). Other talents are unread.",
   "Capsule rotation is kept as a yaw in doubles; UE stores the component's quaternion (rotator round trip, SCENECOMPONENT_QUAT_TOLERANCE): differences below 1e-6 degrees.",
 ];
@@ -130,6 +130,10 @@ export class TunedCharacterMovement extends CharacterMovementComponent {
    * PhysicsRotation, the mesh spring-damper (`0x1455ae080`; the mesh
    * pose, rules/mesh_pose/). Display only. */
   onPhysicsRotation: ((deltaSeconds: number) => void) | null = null;
+  /** `ASCharacter::Landed` (`0x145595c00`), which ProcessLanded calls
+   * before the mode changes: `lastUpdateVelocity` is still the velocity
+   * before this update. The landing's camera shake. */
+  onLanded: (() => void) | null = null;
 
   constructor(
     collision: CollisionWorld,
@@ -216,6 +220,15 @@ export class TunedCharacterMovement extends CharacterMovementComponent {
     this.onPhysicsRotation?.(f32(deltaSeconds));
     this.lastUpdateVelocity = this.velocity;
     this.onMovementUpdated?.(f32(deltaSeconds));
+  }
+
+  override processLanded(
+    hit: HitResult,
+    remainingTime: number,
+    iterations: number
+  ): void {
+    this.onLanded?.();
+    super.processLanded(hit, remainingTime, iterations);
   }
 
   override teleport(location: Vec3): void {
