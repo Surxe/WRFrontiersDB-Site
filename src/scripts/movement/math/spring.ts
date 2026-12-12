@@ -26,7 +26,7 @@ import {
   type Quat,
   type QuatIn,
 } from './quat';
-import { f32, vec, type Vec3 } from './vec';
+import { add, f32, scale, sub, vec, ZERO, type Vec3 } from './vec';
 
 const UE_PI = f32(Math.PI);
 const UE_TWO_PI = f32(2 * Math.PI);
@@ -108,6 +108,13 @@ const QUAT_OPS: SpringOps<Quat> = {
   sub: quatSub,
   scale: quatScale,
   div: (a, s) => quatScale(a, 1 / s),
+};
+
+const VECTOR_OPS: SpringOps<Vec3> = {
+  add,
+  sub,
+  scale,
+  div: (a, s) => scale(a, 1 / s),
 };
 
 /**
@@ -315,6 +322,53 @@ export function floatSpringInterp(
     state.prevTargetValid = true;
   }
   return current;
+}
+
+/** FVectorSpringState. */
+export interface VectorSpringState {
+  prevTarget: Vec3;
+  velocity: Vec3;
+  prevTargetValid: boolean;
+}
+
+export const newVectorSpringState = (): VectorSpringState => ({
+  prevTarget: ZERO,
+  velocity: ZERO,
+  prevTargetValid: false,
+});
+
+/** UKismetMathLibrary::VectorSpringInterp (bClamp and
+ * bInitializeFromTarget false). Mutates `state`. */
+export function vectorSpringInterp(
+  current: Vec3,
+  target: Vec3,
+  state: VectorSpringState,
+  stiffness: number,
+  criticalDamping: number,
+  deltaTime: number,
+  mass: number,
+  targetVelocityAmount: number
+): Vec3 {
+  const dt = f32(deltaTime);
+  if (dt <= SMALL_NUMBER || Math.abs(f32(mass)) <= SMALL_NUMBER) return current;
+  const targetVel = state.prevTargetValid
+    ? scale(sub(target, state.prevTarget), f32(f32(targetVelocityAmount) / dt))
+    : ZERO;
+  const omega = f32(Math.sqrt(f32(f32(stiffness) / f32(mass))));
+  const [next, velocity] = springDamper(
+    VECTOR_OPS,
+    current,
+    state.velocity,
+    target,
+    targetVel,
+    dt,
+    f32(omega / f32(2 * UE_PI)),
+    criticalDamping
+  );
+  state.velocity = velocity;
+  state.prevTarget = target;
+  state.prevTargetValid = true;
+  return next;
 }
 
 /** FMath::FInterpTo for floats. */

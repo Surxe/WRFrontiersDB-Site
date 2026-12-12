@@ -68,6 +68,16 @@ export interface Sphere {
   radius: number;
 }
 
+/** The bones that move a mesh's vertices, as indices into the model's
+ * `bones`. */
+export interface MeshSkin {
+  /** Every vertex's heaviest bone, in vertex order: `[bone, count, ...]`. */
+  runs: number[];
+  /** The few vertices that follow several bones, heaviest first:
+   * `[vertex, bone, weight, bone, weight, ...]`. */
+  blends: number[][];
+}
+
 export interface ModelMesh {
   asset: string;
   /** Flat `[x, y, z, ...]` vertex positions in component space. */
@@ -75,6 +85,8 @@ export interface ModelMesh {
   indices: number[];
   num_tris: number;
   armor_zone?: ArmorZoneId;
+  /** Only on chassis with a Control Rig; null when it could not be read. */
+  skin?: MeshSkin | null;
 }
 
 export interface ModuleModel {

@@ -39,6 +39,10 @@
  *   grid      0 hides the world-space floor grid (10 m lines, metre lines
  *             near; default on: the map is untextured, and a plain floor
  *             shows no motion). Key G toggles it live.
+ *   legs      poses the legs with the game's Control Rig, the feet set by
+ *             hand (an experiment until the game's stepping is ported, so
+ *             off by default): rest, or the feet's offsets from the
+ *             reference pose in cm, left then right, as x,y,z,x,y,z.
  *   record    1 starts the run recorder once loaded (key C starts and stops
  *             it; run_recorder.ts): each recording begins a new attempt at
  *             the spawn pin in use and is saved as a JSON download.
@@ -51,6 +55,8 @@
 import type { Capsule } from '../../movement/collision/world';
 import type { ValueProvenance } from '../../movement/placeholders';
 import { ROBOT_CAPSULE } from '../../movement/rules/tuned_movement';
+import type { FootOffsets } from '../../movement/rules/mesh_pose/rig/standing';
+import { vec, ZERO } from '../../movement/math/vec';
 import type { CameraRigKind } from '../../movement/data/torso_camera';
 
 /** The chassis without `chassis=` (the prototype's). */
@@ -82,6 +88,9 @@ export interface DriveOptions {
   fullFuel: boolean;
   /** Draw the floor grid (`grid=0` hides it). */
   grid: boolean;
+  /** Pose the legs, with these foot offsets; null draws the reference
+   * pose. */
+  legs: FootOffsets | null;
   /** Start the run recorder once loaded. */
   record: boolean;
 }
@@ -167,6 +176,16 @@ function fuelOption(params: URLSearchParams): boolean {
   throw bad('fuel', value, 'expected full');
 }
 
+function legsOption(params: URLSearchParams): FootOffsets | null {
+  const value = raw(params, 'legs');
+  if (value === null) return null;
+  if (value === 'rest') return { left: ZERO, right: ZERO };
+  const n = value.split(',').map(Number);
+  if (n.length !== 6 || !n.every(Number.isFinite))
+    throw bad('legs', value, 'expected rest, or six numbers');
+  return { left: vec(n[0], n[1], n[2]), right: vec(n[3], n[4], n[5]) };
+}
+
 /** The options a /maps query asks for; throws on a malformed value. */
 export function readDriveOptions(params: URLSearchParams): DriveOptions {
   return {
@@ -184,6 +203,7 @@ export function readDriveOptions(params: URLSearchParams): DriveOptions {
     sensitivity: positiveNumber(params, 'sens') ?? DEFAULT_SENSITIVITY,
     fullFuel: fuelOption(params),
     grid: raw(params, 'grid') === null ? true : flag(params, 'grid'),
+    legs: legsOption(params),
     record: flag(params, 'record'),
   };
 }
@@ -199,6 +219,16 @@ export function optionValues(options: DriveOptions): ValueProvenance[] {
             value: 'fuel=full',
             source: 'placeholder' as const,
             note: 'an experiment: the fuel is refilled every frame, standing in for gear and talents (Fuel Reserve, Fuel Thief), which are not modelled',
+          },
+        ]
+      : []),
+    ...(options.legs
+      ? [
+          {
+            name: 'Legs posed, feet set by hand',
+            value: 'legs=',
+            source: 'placeholder' as const,
+            note: "an experiment: the game's own Control Rig poses the legs, but the feet stay at fixed offsets from the body, because the game's stepping is not ported",
           },
         ]
       : []),

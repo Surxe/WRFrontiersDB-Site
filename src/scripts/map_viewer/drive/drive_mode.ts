@@ -72,6 +72,17 @@ import {
 import { DriveHud } from './hud';
 import { DriveOverlay } from './overlay';
 import { RobotModel } from './robot_model';
+import {
+  chassisRig,
+  type ChassisRigRef,
+} from '../../movement/data/chassis_rig';
+import { parseRigProgram } from '../../movement/data/rig_program';
+import type { AnimProperties } from '../../movement/rules/mesh_pose/anim_properties';
+import { LegRig } from '../../movement/rules/mesh_pose/rig/leg_rig';
+import {
+  standingProperties,
+  type FootOffsets,
+} from '../../movement/rules/mesh_pose/rig/standing';
 import { RollingStats, summarize, type Summary } from './stats';
 import { downloadRecording, RunRecorder } from './run_recorder';
 import type {
@@ -214,6 +225,8 @@ export class DriveMode {
   /** The chassis model on the capsule (null until loaded, or without a
    * model). */
   private robotModel: RobotModel | null = null;
+  /** The legs' rig and its hand-set input, with `legs=`. */
+  private legs: { rig: LegRig; properties: AnimProperties } | null = null;
   private readonly input: KeyboardMouseInput;
   private readonly stats = new RollingStats();
   private build: BuildInfo | null = null;
@@ -496,6 +509,14 @@ export class DriveMode {
     if (model && this.session.robot.meshPose) {
       this.robotModel = new RobotModel(model, options.hitboxes);
       this.ctx.scene.add(this.robotModel.group);
+      if (options.legs)
+        await this.loadLegs(
+          this.robotModel,
+          model,
+          options.legs,
+          chassisRig(chassisId, characterModules, chassisAnimations)
+        );
+      if (this.disposed) return;
     }
     this.capsuleMesh.group.visible = true;
     this.lastFrame = null;
@@ -642,6 +663,24 @@ export class DriveMode {
     return `spawn ${this.spawnIndex + 1} of ${spawns.length}${which}: T respawn, N next`;
   }
 
+  /** Pose the model's legs with the chassis's Control Rig (`legs=`). */
+  private async loadLegs(
+    drawn: RobotModel,
+    model: ModuleModel,
+    offsets: FootOffsets,
+    ref: ChassisRigRef
+  ): Promise<void> {
+    const url = `${this.start.dataRoot}/Rigs/${ref.rigId}.json`;
+    const program = parseRigProgram(await fetchJson<unknown>(url), url);
+    if (this.disposed) return;
+    const rig = new LegRig(
+      program,
+      model.bones.map((b) => ({ ...b, scale: b.scale ?? [1, 1, 1] }))
+    );
+    drawn.useBones(rig.referencePose);
+    this.legs = { rig, properties: standingProperties(rig, ref, offsets) };
+  }
+
   /** The mesh pose's inputs: the chassis animation values and the
    * model's `Pelvis` pivot. Null (no model drawn) when
    * the model did not load or the chassis has no values. */
@@ -756,8 +795,13 @@ export class DriveMode {
     const floor = m.currentFloor;
     const foot = vec(center.x, center.y, center.z - m.capsule.halfHeight);
     const pose = session.robot.meshPose?.pose;
-    if (pose && this.robotModel)
+    if (pose && this.robotModel) {
+      if (this.legs)
+        this.robotModel.setBones(
+          this.legs.rig.evaluate(this.legs.properties, frameSeconds)
+        );
       this.robotModel.update(pose, sub(center, m.location));
+    }
     this.capsuleMesh.update(
       center,
       m.isFalling(),
@@ -904,6 +948,7 @@ export class DriveMode {
     this.boundaryMesh = null;
     this.robotModel?.dispose();
     this.robotModel = null;
+    this.legs = null;
     this.session = null;
     delete window.__wrfDrive;
   }
