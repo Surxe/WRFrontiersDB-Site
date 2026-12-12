@@ -25,12 +25,11 @@ import {
   type CameraView,
 } from '../../src/scripts/movement/camera/camera_shake';
 import { parseLandedCameraShake } from '../../src/scripts/movement/data/camera_shake';
-import { parseJumpReactions } from '../../src/scripts/movement/data/chassis_anim';
 import { perlinNoise1D } from '../../src/scripts/movement/math/perlin';
 import { ZERO } from '../../src/scripts/movement/math/vec';
 import { loadExactTake, replay } from './support/exact_replay';
 import { hasCollisionExport } from './support/map_world';
-import { readTable } from './support/rules_fixture';
+import { chassisAnim, readTable } from './support/rules_fixture';
 
 const FRAME = 1 / 60;
 const LANDED = parseLandedCameraShake(readTable('Character'));
@@ -264,26 +263,13 @@ describe.skipIf(!hasCollisionExport)('in a session', () => {
 });
 
 describe('the jump reaction from the data', () => {
-  const modules = readTable('CharacterModule');
-
   it('is 350 cm over 1.2 s on the export’s curve, on the ground and in the air', () => {
-    const { ground, inAir } = parseJumpReactions(
-      modules,
-      'BP_Module_Siren_Chassis.0'
-    );
-    expect(inAir).toEqual(ground);
-    expect([ground.duration, ground.scale]).toEqual([1.2, 350]);
-    expect(ground.zCurve.keys.map((k) => k.value)).toEqual(
+    const { groundJump, inAirJump } = chassisAnim('BP_Module_Siren_Chassis.0');
+    expect(inAirJump).toEqual(groundJump);
+    expect([groundJump.duration, groundJump.scale]).toEqual([1.2, 350]);
+    expect(groundJump.zCurve.keys.map((k) => k.value)).toEqual(
       [0, -0.38193074, -0.45000002, 0].map(Math.fround)
     );
-    expect(ground.xCurve.keys).toHaveLength(0);
-  });
-
-  it('covers the four-legged chassis, and fails loudly where there is none', () => {
-    const kernel = parseJumpReactions(modules, 'BP_Module_Kernel_Chassis.0');
-    expect(kernel.ground.scale).toBe(650);
-    expect(() =>
-      parseJumpReactions(modules, 'BP_Module_Spider_Chassis.0')
-    ).toThrow(/jump_reaction/);
+    expect(groundJump.xCurve.keys).toHaveLength(0);
   });
 });

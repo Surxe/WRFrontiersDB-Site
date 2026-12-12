@@ -21,7 +21,6 @@ import {
 } from '../../src/scripts/movement/math/quat';
 import { rotatorQuaternion } from '../../src/scripts/movement/math/rotator_quat';
 import { add, vec, ZERO } from '../../src/scripts/movement/math/vec';
-import { chassisAnimSettings } from '../../src/scripts/movement/data/chassis_anim';
 import { pelvisPivot } from '../../src/scripts/movement/data/model_pivot';
 import { RobotCharacter } from '../../src/scripts/movement/rules/robot_character';
 import { parseFuelResource } from '../../src/scripts/movement/data/character';
@@ -30,6 +29,7 @@ import { parseDash } from '../../src/scripts/movement/data/dash_ability';
 import type { ModuleModel } from '../../src/types/model';
 import {
   FLOOR,
+  chassisAnim,
   chassisFuel,
   LOKI,
   chassisOn,
@@ -62,7 +62,7 @@ function robot(): RobotCharacter {
     parseJetpack(readTable('Ability'), readTable('CharacterModule'), LOKI),
     parseDash(readTable('Ability'), readTable('CharacterModule'), LOKI),
     chassisFuel(LOKI),
-    { settings: chassisAnimSettings(LOKI, readTable('CharacterModule')), pivot }
+    { settings: chassisAnim(LOKI), pivot }
   );
   r.respawn(location);
   return r;

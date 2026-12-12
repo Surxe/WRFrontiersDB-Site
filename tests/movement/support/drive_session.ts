@@ -15,7 +15,6 @@ import {
   parseCharacterMovement,
   parseFuelResource,
 } from '../../../src/scripts/movement/data/character';
-import { chassisAnimSettings } from '../../../src/scripts/movement/data/chassis_anim';
 import { parseCameraSpring } from '../../../src/scripts/movement/data/camera_spring';
 import { parseLandedCameraShake } from '../../../src/scripts/movement/data/camera_shake';
 import { parseMapPhysics } from '../../../src/scripts/movement/data/map_physics';
@@ -25,7 +24,7 @@ import { MovementSession } from '../../../src/scripts/movement/session';
 import { ROBOT_CAPSULE } from '../../../src/scripts/movement/rules/tuned_movement';
 import { worldSetup } from '../../../src/scripts/movement/world_setup';
 import type { ModuleModel } from '../../../src/types/model';
-import { readTable } from './rules_fixture';
+import { chassisAnim, readTable } from './rules_fixture';
 
 export const DATA = path.join(process.cwd(), 'WRFrontiersDB-Data', 'current');
 
@@ -75,10 +74,7 @@ export function driveSession(options: DriveSessionOptions): MovementSession {
     const pivot = pelvisPivot(model.bones);
     if (!pivot) throw new Error(`${options.chassisId}: no Pelvis bone`);
     meshPose = {
-      settings: chassisAnimSettings(
-        options.chassisId,
-        readTable('CharacterModule')
-      ),
+      settings: chassisAnim(options.chassisId),
       pivot,
     };
   }

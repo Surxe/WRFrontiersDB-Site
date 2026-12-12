@@ -2,7 +2,7 @@
  * The visible mesh's pose (MVP session 6a; findings/mesh-spring-damper.md
  * parts 4 to 6): the spring-damper's yaw, the pelvis sway and its tilt,
  * the mesh location, the jump reaction, the pivot from the model JSON, the
- * chassis animation stand-in, and the whole pose on Loki driven by the
+ * chassis animation values, and the whole pose on Loki driven by the
  * rules layer.
  *
  * Expected values come from the finding's own scripts
@@ -29,10 +29,7 @@ import {
   rotatorQuat,
 } from '../../src/scripts/movement/math/quat';
 import { rotatorQuaternion } from '../../src/scripts/movement/math/rotator_quat';
-import {
-  CHASSIS_ANIM_SOURCE,
-  chassisAnimSettings,
-} from '../../src/scripts/movement/data/chassis_anim';
+import { twoLeggedChassis } from '../../src/scripts/movement/data/chassis_list';
 import {
   pelvisPivot,
   type PivotBone,
@@ -72,6 +69,7 @@ import { parseJetpack } from '../../src/scripts/movement/data/jump_ability';
 import { parseDash } from '../../src/scripts/movement/data/dash_ability';
 import {
   FLOOR,
+  chassisAnim,
   chassisFuel,
   LOKI,
   chassisOn,
@@ -280,7 +278,7 @@ describe('mesh spring-damper: yaw (part 4)', () => {
 
 // ---- The pelvis sway and its tilt (part 5) ----
 
-const LOKI_ANIM = chassisAnimSettings(LOKI, readTable('CharacterModule'));
+const LOKI_ANIM = chassisAnim(LOKI);
 /** The script's Loki pivot (SKEL, same as the mesh skeleton for Loki). */
 const LOKI_PIVOT = vec(0, 0, 651.96765);
 
@@ -639,63 +637,55 @@ describe('the pivot and the chassis animation values (data)', () => {
   });
 
   it('has values for every two-legged chassis and fails loudly for others', () => {
-    const table = readTable('CharacterModule') as Record<
-      string,
-      { movement_type_ref?: string }
-    >;
-    const twoLegged = Object.entries(table)
-      .filter(
-        ([id, c]) =>
-          c.movement_type_ref?.endsWith('DA_MovementType_TwoLegs_Agile.6') &&
-          !id.includes('Kernel')
-      )
-      .map(([id]) => id);
+    const twoLegged = twoLeggedChassis(readTable('CharacterModule'));
     expect(twoLegged.length).toBe(38);
-    for (const id of twoLegged)
-      expect(() =>
-        chassisAnimSettings(id, readTable('CharacterModule'))
-      ).not.toThrow();
-    expect(() =>
-      chassisAnimSettings(
-        'BP_Module_Kernel_Chassis.0',
-        readTable('CharacterModule')
-      )
-    ).toThrow(/two-legged/);
-    expect(() =>
-      chassisAnimSettings(
-        'BP_Module_Spider_Chassis.0',
-        readTable('CharacterModule')
-      )
-    ).toThrow();
-    expect(CHASSIS_ANIM_SOURCE).toMatch(/probe/);
+    for (const id of twoLegged) expect(() => chassisAnim(id)).not.toThrow();
+    expect(() => chassisAnim('BP_Module_Kernel_Chassis.0')).toThrow(
+      /two-legged/
+    );
+    expect(() => chassisAnim('BP_Module_Helios_Chassis.0')).toThrow(
+      /chassis_animation_ref/
+    );
   });
 
-  it("applies the probe's per-chassis overrides", () => {
-    const grim = chassisAnimSettings(
-      'BP_Module_Grim_Chassis.0',
-      readTable('CharacterModule')
-    );
-    expect(grim.walking.stiffness).toEqual([4.5, 4.5, 2]);
-    expect(grim.flyStateBlendTime).toBe(1.8);
-    expect(grim.walkStepLengthMax).toBe(1350);
-    expect(
-      chassisAnimSettings(
-        'BP_Module_Siren_Chassis.0',
-        readTable('CharacterModule')
-      ).dragDownToFootsClamp
-    ).toBe(100);
-    expect(
-      chassisAnimSettings(
-        'BP_Module_RelicBulgasari_Chassis.0',
-        readTable('CharacterModule')
-      ).animClass
-    ).toBe('ABP_Bulgasari_Chassis_C');
+  it("has the master's values on Loki, and the constructor's where no Blueprint sets one", () => {
+    expect(LOKI_ANIM.animClass).toBe('ABP_Loki_Chassis_C');
+    expect(LOKI_ANIM.minMaxPelvisOffset).toBe(255);
     expect(LOKI_ANIM.walking).toEqual({
       stiffness: [6, 6, 2],
       damping: [1, 1, 0.75],
       mass: [1, 1, 1],
       lean: [1.25, 1.75, 1.25],
     });
+    expect(LOKI_ANIM.flying).toEqual({
+      stiffness: [3.5, 3.5, 1],
+      damping: [1, 1, 0.75],
+      mass: [1, 1, 1],
+      lean: [1.75, 1, 1],
+    });
+    expect(LOKI_ANIM.walkStepLengthMax).toBe(1100);
+    expect(LOKI_ANIM.flyStateBlendTime).toBe(1.65);
+    expect(LOKI_ANIM.dragDownToFootsClamp).toBe(300);
+  });
+
+  it("has each chassis's own values over the master's", () => {
+    const grim = chassisAnim('BP_Module_Grim_Chassis.0');
+    expect(grim.walking.stiffness).toEqual([4.5, 4.5, 2]);
+    expect(grim.flyStateBlendTime).toBe(1.8);
+    expect(grim.walkStepLengthMax).toBe(1350);
+    const bulgasari = chassisAnim('BP_Module_RelicBulgasari_Chassis.0');
+    expect(bulgasari.animClass).toBe('ABP_Bulgasari_Chassis_C');
+    expect(bulgasari.flying.damping).toEqual([0.85, 0.85, 0.85]);
+  });
+
+  it("has Siren's own pitch on slopes (the probe's table missed it)", () => {
+    const siren = chassisAnim('BP_Module_Siren_Chassis.0');
+    expect(siren.dragDownToFootsClamp).toBe(100);
+    const ends = (c: typeof siren.surfacePitchCurve) =>
+      [c.keys[0], c.keys[c.keys.length - 1]].map((k) => k.value);
+    expect(ends(LOKI_ANIM.surfacePitchCurve)).toEqual([-15, 45]);
+    expect(ends(siren.surfacePitchCurve)).toEqual([-10, 25]);
+    expect(siren.surfaceRollCurve).toEqual(LOKI_ANIM.surfaceRollCurve);
   });
 });
 
@@ -712,7 +702,7 @@ export function posedRobot(chassisId = LOKI): RobotCharacter {
     parseDash(readTable('Ability'), readTable('CharacterModule'), chassisId),
     chassisFuel(chassisId),
     {
-      settings: chassisAnimSettings(chassisId, readTable('CharacterModule')),
+      settings: chassisAnim(chassisId),
       pivot: pivotOf(chassisId),
     }
   );
