@@ -251,6 +251,10 @@ export interface ReplayOptions {
    * the distance along the view). A test option, not the game.
    */
   nudge?: { frame: number; by: [number, number, number] };
+  /** The shoulder camera's side (default right, as every spawn): 'left'
+   * swaps it before the settle, as a tap of Z does (camera/shoulder.ts;
+   * the Spectrum bounce takes, findings/bounce-isolated-linux-2026-12-10.md). */
+  shoulder?: 'left' | 'right';
 }
 
 /** The range read at frame f: linear between reads, held at the ends. */
@@ -286,6 +290,7 @@ export function replay(
     mapId: start.mapId,
     cameraRig: 'side',
   });
+  if (options.shoulder === 'left') s.swapShoulder();
   const look = (f: number) => {
     const [p, y] = take.view[Math.max(0, Math.min(f, take.view.length - 1))];
     return { viewPitch: p, viewYaw: 90 - y + 90 * (options.yawTurns ?? 0) };
