@@ -16,6 +16,12 @@
  * focus marker over the enemy shows the same metres) and again soon after their launches: only unfocused reads are
  * compared.
  *
+ * Takes 1 and 2 are weak evidence after the dash: by 1 s after the contact
+ * their view is about 7 to 9 degrees off the video's heading (cause unknown),
+ * so their launch direction is not checked. Takes 3 and 4 keep the heading,
+ * and their height after the launch matches the video within about 0.5 m
+ * (measured from the scenery's outlines, not a test here).
+ *
  * Recordings:
  * - file:///mnt/os-shared/dev/wrf-movement-sim/recordings/bounce/2026-12-10/TECH-bounce-Spectrum-Siren-13-1.mp4
  * - file:///mnt/os-shared/dev/wrf-movement-sim/recordings/bounce/2026-12-10/TECH-bounce-Spectrum-Siren-13-2.mp4
