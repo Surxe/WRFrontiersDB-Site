@@ -307,3 +307,73 @@ describe('drive mode: Z on the session, and the dash', () => {
     expect(left).toBeCloseTo(-right, 6);
   });
 });
+
+describe('the camera reset (0x1453f8470): rig switch, respawn, spawn lock end', () => {
+  // The 2026-12-10 takes (findings/camera-shoulder-windows-2026-12-10.md):
+  // into and out of the centre the view cuts close behind the robot, then
+  // pulls back to full distance over 62 to 74 frames; a shoulder tap does
+  // not. The game's reset puts the arm at the capsule's top, still.
+  const settledDistance = (s: MovementSession) =>
+    Math.hypot(
+      ...Object.values(sub(s.lastCamera!.location, s.movement.location))
+    );
+  const input = { ...NO_INPUT, viewPitch: -20 };
+
+  it('starts the spring at the capsule top after a rig switch, then pulls back over about a second', () => {
+    const s = standing();
+    for (let i = 0; i < 120; i++) s.update(FRAME, input);
+    s.setCameraRig('central');
+    s.update(FRAME, input);
+    const first = settledDistance(s);
+    // The arm origin: the capsule top plus TargetOffset, plus one frame.
+    const top = s.movement.location.z + s.movement.capsule.halfHeight;
+    expect(
+      s.lastCamera!.origin.z - (top + s.rig().targetOffset.z)
+    ).toBeLessThan(30);
+    const dist: number[] = [first];
+    for (let f = 1; f < 180; f++) {
+      s.update(FRAME, input);
+      dist.push(settledDistance(s));
+    }
+    const end = dist[dist.length - 1];
+    expect(end - first).toBeGreaterThan(150);
+    // Most of the way back within 70 frames, as the takes.
+    expect(dist[70]).toBeGreaterThan(first + 0.85 * (end - first));
+    expect(dist[20]).toBeLessThan(first + 0.6 * (end - first));
+  });
+
+  it('a shoulder tap leaves the spring where it was (no pull-back)', () => {
+    const s = standing();
+    for (let i = 0; i < 120; i++) s.update(FRAME, input);
+    const before = settledDistance(s);
+    s.swapShoulder();
+    s.update(FRAME, input);
+    expect(Math.abs(settledDistance(s) - before)).toBeLessThan(1);
+  });
+
+  it('a respawn and the spawn lock end reset it too', () => {
+    const set = emptyColliderSet();
+    set.hulls.push(box([-3e5, -3e5, -1000], [3e5, 3e5, 0]));
+    const s = driveSession({
+      world: new ExactCollisionWorld(set),
+      chassisId: 'BP_Module_Tyr_Chassis.0',
+      torsoId: 'BP_Module_Pursuer_Torso.0',
+      spawn: { x: 0, y: 0, z: 700.5 },
+      mapId: 'FiringRange',
+      spawnDuration: 0.5,
+    });
+    const originZ = () => s.lastCamera!.origin.z - s.movement.location.z;
+    for (let i = 0; i < 29; i++) s.update(FRAME, input);
+    expect(s.robot.spawnLocked).toBe(true);
+    const risen = originZ();
+    for (let i = 0; i < 3; i++) s.update(FRAME, input);
+    expect(s.robot.spawnLocked).toBe(false);
+    // Back near the capsule top, below where it had risen to.
+    expect(originZ()).toBeLessThan(risen - 50);
+    for (let i = 0; i < 120; i++) s.update(FRAME, input);
+    const settled = originZ();
+    s.respawn();
+    s.update(FRAME, input);
+    expect(originZ()).toBeLessThan(settled - 50);
+  });
+});

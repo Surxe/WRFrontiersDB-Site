@@ -55,10 +55,18 @@ export class CameraSpring {
     this.arm = restingArm(pawn, targetOffset);
   }
 
-  /** At rest over `pawn` (a spawn, or another rig). */
+  /** At rest over `pawn` (a robot that settled long ago). */
   reset(pawn: Vec3, targetOffset: Vec3): void {
+    this.resetAt(pawn, restingArm(pawn, targetOffset));
+  }
+
+  /** The arm placed at `arm`, still, over `pawn`. The game's reset
+   * (`0x1453f8470`: a rig switch, BeginPlay, the spawn lock's end) puts it
+   * at the top of the capsule (camera-shoulder-verify-2026-12-11.md); the
+   * spring then carries it up to its rest. */
+  resetAt(pawn: Vec3, arm: Vec3): void {
     this.pawn = pawn;
-    this.arm = restingArm(pawn, targetOffset);
+    this.arm = arm;
     this.velocity = ZERO;
   }
 

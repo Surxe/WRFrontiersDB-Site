@@ -332,11 +332,23 @@ export class MovementSession {
     this.rigKind = kind;
     // The game's switch (holding Z, SwitchViewShoulderTriggered 0x1455a5c10)
     // re-applies the torso's rig (0x1455a9310), so the side rig is back on
-    // the right shoulder, then resets the spring and sets the arm to the
-    // control rotation before a lag-free update (0x1453f8470): the lag
-    // starts afresh.
+    // the right shoulder, then resets the camera (0x1453f8470): the lag
+    // starts afresh and the spring starts at the capsule's top.
     this.socketSign = 1;
-    this.spring.reset(this.movement.location, this.rig().targetOffset);
+    this.resetCamera(this.movement.location);
+  }
+
+  /**
+   * The game's camera reset, `0x1453f8470` (a rig switch, BeginPlay, the
+   * spawn lock's end; camera-shoulder-verify-2026-12-11.md): the arm is set
+   * to the capsule's top (root + GetScaledCapsuleHalfHeight) with no
+   * velocity, so the spring carries it up to its rest over about a second
+   * (the pull-back the 2026-12-10 takes show), and to the control rotation
+   * before a lag-free update (the lag starts afresh).
+   */
+  private resetCamera(root: Vec3): void {
+    const top = add(root, { x: 0, y: 0, z: this.movement.capsule.halfHeight });
+    this.spring.resetAt(root, top);
     this.armRotation = null;
     this.armTarget = null;
   }
@@ -409,6 +421,7 @@ export class MovementSession {
     if (fellOutOfWorld) this.respawn();
     let steps = 0;
     let alpha = 1;
+    const wasLocked = this.robot.spawnLocked;
     try {
       if (this.loop) {
         // (The experiment's own clamp, sim/fixed_step.ts, not the game's.)
@@ -430,6 +443,10 @@ export class MovementSession {
     } finally {
       this.robot.onBeforeAbilities = null;
     }
+    // The spawn lock's timer (0x145587b60) ends in the camera reset; timers
+    // run after the frame's movement, so the next update starts from it.
+    if (wasLocked && !this.robot.spawnLocked)
+      this.resetCamera(this.movement.location);
     // No movement update this frame (a zero-length frame, or the fixed
     // step's accumulator not full): the camera and the aim still follow
     // the view.
@@ -470,13 +487,10 @@ export class MovementSession {
     const { location, yaw } = this.spawn;
     this.robot.respawn(location, yaw);
     // A new robot: BeginPlay (0x14557dc60) applies the torso's rig, so it
-    // starts on the right shoulder (camera/shoulder.ts).
+    // starts on the right shoulder (camera/shoulder.ts), and resets the
+    // camera (0x1453f8470).
     this.socketSign = 1;
-    this.spring.reset(location, this.rig().targetOffset);
-    // A new robot's arm starts on the control rotation (stock OnRegister
-    // places it without lag).
-    this.armRotation = null;
-    this.armTarget = null;
+    this.resetCamera(location);
     this.previous = location;
     this.loop?.reset();
   }
