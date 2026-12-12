@@ -48,6 +48,11 @@ export interface ChassisAnimSettings {
   dragDownToFootsClamp: number;
   /** `WalkStepLengthMax`, cm (a double in the class). */
   walkStepLengthMax: number;
+  /** `MaxWalkingSpeed`, cm/s: where the legs start to run. The animation's
+   * own, not the chassis's max speed. */
+  maxWalkingSpeed: number;
+  /** `RunningExtraMaxSpeedMultiplier`. */
+  runningExtraMaxSpeedMultiplier: number;
   /** `PelvisRollPitchAngleDependingOnSurfaceAngleScaling` X (roll) and Y
    * (pitch). */
   surfaceRollCurve: RichCurve;
@@ -72,6 +77,8 @@ const NATIVE = {
   fly_state_blend_time: 1.65, // 0x1451622e4
   drag_down_to_foots_clamp: 300, // 0x1451620dd
   walk_step_length_max: 1000, // 0x1451620c2
+  max_walking_speed: 2300, // 0x14516222d
+  running_extra_max_speed_multiplier: 1, // 0x145162313
 } as const;
 
 const REF_PREFIX = 'OBJID_ChassisAnimation::';
@@ -172,6 +179,10 @@ export function chassisAnimSettings(
     flyStateBlendTime: native('fly_state_blend_time'),
     dragDownToFootsClamp: native('drag_down_to_foots_clamp'),
     walkStepLengthMax: native('walk_step_length_max'),
+    maxWalkingSpeed: native('max_walking_speed'),
+    runningExtraMaxSpeedMultiplier: native(
+      'running_extra_max_speed_multiplier'
+    ),
     surfaceRollCurve: surface.curve('x'),
     surfacePitchCurve: surface.curve('y'),
     groundJump: jumpReaction(r.struct('ground_jump')),
