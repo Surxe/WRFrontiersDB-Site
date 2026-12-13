@@ -39,7 +39,7 @@ const modes: { mode: CameraMode; label: LocalizationKey }[] = [
         type="button"
         class="wrf-toggle__btn"
         data-camera={mode}
-        aria-pressed={String(mode === '3d')}
+        aria-pressed={mode === '3d' ? 'true' : 'false'}
       >
         <LocalizedText tag="span" localizationKey={label} />
       </button>

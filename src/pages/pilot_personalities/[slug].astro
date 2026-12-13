@@ -1,7 +1,6 @@
 ---
 import type { PilotPersonality } from '../../types/pilot';
 import Breadcrumb from '../../components/Breadcrumb.astro';
-import Icon from '../../components/Icon.astro';
 import LocalizedText from '../../components/LocalizedText.astro';
 import ObjectPageScripts from '../../components/ObjectPageScripts.astro';
 import ParseObjectPage from '../../components/ParseObjectPage.astro';
@@ -9,7 +8,6 @@ import {
   getParseObject,
   generateSlugBasedStaticPaths,
 } from '../../utils/parse_object';
-import { getDefaultString } from '../../utils/localization';
 import { getPilotPersonalityDetailBreadcrumbs } from '../../utils/breadcrumb';
 import { getObjectMetaDescriptions } from '../../utils/object_meta_descriptions';
 import PilotPersonalitiesNavBox from '../../components/nav/PilotPersonalitiesNavBox.astro';
@@ -26,19 +24,11 @@ const pilotPersonality = getParseObject<PilotPersonality>(
   'Objects/PilotPersonality.json'
 );
 
-// Extract English text as fallback
-const defaultName =
-  getDefaultString(pilotPersonality.name) || pilotPersonality.id;
-
 // Generate localized meta descriptions
 const localizedDescriptions = getObjectMetaDescriptions('PilotPersonality', id);
 ---
 
-<ParseObjectPage
-  localizedDescriptions={localizedDescriptions}
-  headerImage={pilotPersonality.image_path}
-  type="article"
->
+<ParseObjectPage localizedDescriptions={localizedDescriptions} type="article">
   <LocalizedText
     id="pilot-personality-name-title"
     tag="title"
@@ -52,11 +42,6 @@ const localizedDescriptions = getObjectMetaDescriptions('PilotPersonality', id);
     id="pilot-personality-name"
     tag="h1"
     localizationKey={pilotPersonality.name}
-  />
-
-  <Icon
-    iconPath={pilotPersonality.inventory_icon_path}
-    altText={`${defaultName} icon`}
   />
 
   <p>Language: <span id="current-lang">en</span></p>

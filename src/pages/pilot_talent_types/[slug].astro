@@ -2,7 +2,6 @@
 import type { PilotTalentType, PilotTalent } from '../../types/pilot';
 import type { ModuleStat } from '../../types/module';
 import Breadcrumb from '../../components/Breadcrumb.astro';
-import Icon from '../../components/Icon.astro';
 import LocalizedText from '../../components/LocalizedText.astro';
 import ObjectPageScripts from '../../components/ObjectPageScripts.astro';
 import ParseObjectPage from '../../components/ParseObjectPage.astro';
@@ -62,11 +61,6 @@ const localizedDescriptions = getObjectMetaDescriptions('PilotTalentType', id);
     id="pilot-talent-type-name"
     tag="h1"
     localizationKey={pilotTalentType.name}
-  />
-
-  <Icon
-    iconPath={pilotTalentType.inventory_icon_path}
-    altText={`${pilotTalentType.id} icon`}
   />
 
   {

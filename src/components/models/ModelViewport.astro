@@ -133,7 +133,7 @@ const views: { view: ViewName; label: LocalizationKey }[] = [
             type="button"
             class="wrf-toggle__btn"
             data-layout={layout}
-            aria-pressed={String(pressed)}
+            aria-pressed={pressed ? 'true' : 'false'}
           >
             <LocalizedText tag="span" localizationKey={label} />
           </button>

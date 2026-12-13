@@ -68,7 +68,7 @@ const notes = [
               type="button"
               class="wrf-toggle__btn"
               data-metric={metric}
-              aria-pressed={String(pressed)}
+              aria-pressed={pressed ? 'true' : 'false'}
             >
               <LocalizedText tag="span" localizationKey={label} />
             </button>

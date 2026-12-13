@@ -70,6 +70,7 @@ npm run dev            # Start dev server
 npm run lint           # Run linting
 npm run format:check   # Run formatting check
 npm run format:fix     # Run formatting fix
+npm run check          # Type check (astro check; tests/ excluded)
 npm run vitest         # Run all non-heavy tests
 npm run vitest:heavy   # Run all tests including heavy ones
 ```

@@ -15,7 +15,7 @@ const pilots = getParseObjects('Objects/Pilot.json');
 
 // Load slug map to check for production-ready modules
 const slugMapModule = await import('../../public/slug_map.json');
-const slugMap = slugMapModule.default;
+const slugMap: Record<string, string> = slugMapModule.default;
 
 // Function to check if preset contains only production-ready modules
 function hasOnlyProductionModules(preset: any): boolean {
