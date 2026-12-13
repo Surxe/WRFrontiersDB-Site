@@ -56,6 +56,7 @@ import {
   CHANNEL_ALL,
   CHANNEL_PAWN,
   CHANNEL_VISIBILITY,
+  CHANNEL_WALKING,
   normalizeQuat,
   rotate,
   type ColliderInfo,
@@ -435,6 +436,8 @@ export class ExactCollisionWorld implements CollisionWorld {
   private ignoreMovingOut = false;
   /** Swept box of the current query. */
   private readonly qb = new Float64Array(6);
+  /** The channels a collider must block to stop the sweep in progress. */
+  private sweepMask = CHANNEL_PAWN;
   private readonly best: Best = {
     found: false,
     time: 1,
@@ -1462,6 +1465,8 @@ export class ExactCollisionWorld implements CollisionWorld {
     this.stats.sweeps++;
     try {
       this.rot = options.rotation ?? [0, 0, 0, 1];
+      this.sweepMask =
+        options.channel === 'walking' ? CHANNEL_WALKING : CHANNEL_PAWN;
       return this.sweep(
         start,
         end,
@@ -1577,8 +1582,9 @@ export class ExactCollisionWorld implements CollisionWorld {
     best.startPenetrating = false;
     this.candN = 0;
     const qb = this.qb;
+    const mask = this.sweepMask;
     this.bvh.query(qb[0], qb[1], qb[2], qb[3], qb[4], qb[5], (item) => {
-      if (!(this.itemChannels[item] & CHANNEL_PAWN)) return;
+      if ((this.itemChannels[item] & mask) !== mask) return;
       const kind = this.itemKind[item];
       const ref = this.itemRef[item];
       if (kind === K_TRI) {

@@ -77,12 +77,9 @@ import {
   type ChassisRigRef,
 } from '../../movement/data/chassis_rig';
 import { parseRigProgram } from '../../movement/data/rig_program';
-import type { AnimProperties } from '../../movement/rules/mesh_pose/anim_properties';
-import { LegRig } from '../../movement/rules/mesh_pose/rig/leg_rig';
-import {
-  standingProperties,
-  type FootOffsets,
-} from '../../movement/rules/mesh_pose/rig/standing';
+import type { RigProgram } from '../../movement/data/rig_program';
+import type { ModelBone } from '../../movement/rules/mesh_pose/rig/leg_rig';
+import { RobotLegs } from '../../movement/rules/mesh_pose/legs/robot_legs';
 import { RollingStats, summarize, type Summary } from './stats';
 import { downloadRecording, RunRecorder } from './run_recorder';
 import type {
@@ -163,6 +160,10 @@ export interface DriveReport {
   fellOutOfWorld: number;
   /** The load error, if it failed. */
   error: string | null;
+  /** The last frame's leg stepping and rig, ms (0 without `legs=1`). */
+  legsMs: number;
+  /** The legs' mode, null without them. */
+  legs: string | null;
 }
 
 /** Measurement hooks (scripts/movement/bench.ts drives headless, where
@@ -225,8 +226,12 @@ export class DriveMode {
   /** The chassis model on the capsule (null until loaded, or without a
    * model). */
   private robotModel: RobotModel | null = null;
-  /** The legs' rig and its hand-set input, with `legs=`. */
-  private legs: { rig: LegRig; properties: AnimProperties } | null = null;
+  /** The stepped legs, with `legs=1`. */
+  private legs: RobotLegs | null = null;
+  /** What makes them anew for a new session (a recording's attempt). */
+  private legsFor: ((session: MovementSession) => RobotLegs) | null = null;
+  /** The last frame's leg stepping and rig, ms. */
+  private legsMs = 0;
   private readonly input: KeyboardMouseInput;
   private readonly stats = new RollingStats();
   private build: BuildInfo | null = null;
@@ -513,7 +518,6 @@ export class DriveMode {
         await this.loadLegs(
           this.robotModel,
           model,
-          options.legs,
           chassisRig(chassisId, characterModules, chassisAnimations)
         );
       if (this.disposed) return;
@@ -555,6 +559,7 @@ export class DriveMode {
       cameraRig: old.cameraRigKind,
     });
     this.session = session;
+    if (this.legsFor) this.legs = this.legsFor(session);
     this.input.lookAt(yaw);
     // The new attempt starts with a zero-length frame, as a new session
     // does: not the time since the last draw, which can be seconds when the
@@ -637,6 +642,7 @@ export class DriveMode {
     const yaw = this.spawnYaw(index);
     const location = this.startPoint(world, index);
     session.respawnAt(location, yaw);
+    this.legs?.reset();
     this.recorder?.event({ kind: 'respawn', location, yaw });
     this.input.lookAt(yaw);
     this.wake();
@@ -663,22 +669,37 @@ export class DriveMode {
     return `spawn ${this.spawnIndex + 1} of ${spawns.length}${which}: T respawn, N next`;
   }
 
-  /** Pose the model's legs with the chassis's Control Rig (`legs=`). */
+  /** Step the model's legs and pose them with the chassis's Control Rig
+   * (`legs=1`). */
   private async loadLegs(
     drawn: RobotModel,
     model: ModuleModel,
-    offsets: FootOffsets,
     ref: ChassisRigRef
   ): Promise<void> {
     const url = `${this.start.dataRoot}/Rigs/${ref.rigId}.json`;
-    const program = parseRigProgram(await fetchJson<unknown>(url), url);
-    if (this.disposed) return;
-    const rig = new LegRig(
-      program,
-      model.bones.map((b) => ({ ...b, scale: b.scale ?? [1, 1, 1] }))
+    const program: RigProgram = parseRigProgram(
+      await fetchJson<unknown>(url),
+      url
     );
-    drawn.useBones(rig.referencePose);
-    this.legs = { rig, properties: standingProperties(rig, ref, offsets) };
+    const session = this.session;
+    if (this.disposed || !session) return;
+    const bones: ModelBone[] = model.bones.map((b) => ({
+      ...b,
+      scale: b.scale ?? [1, 1, 1],
+    }));
+    this.legsFor = (s) => {
+      const settings = s.robot.meshPose?.settings;
+      if (!settings) throw new Error('the legs need the mesh pose');
+      return new RobotLegs({
+        robot: s.robot,
+        settings,
+        rig: ref,
+        program,
+        bones,
+      });
+    };
+    this.legs = this.legsFor(session);
+    drawn.useBones(this.legs.rig.referencePose);
   }
 
   /** The mesh pose's inputs: the chassis animation values and the
@@ -796,10 +817,13 @@ export class DriveMode {
     const foot = vec(center.x, center.y, center.z - m.capsule.halfHeight);
     const pose = session.robot.meshPose?.pose;
     if (pose && this.robotModel) {
-      if (this.legs)
-        this.robotModel.setBones(
-          this.legs.rig.evaluate(this.legs.properties, frameSeconds)
-        );
+      if (this.legs) {
+        const began = performance.now();
+        this.robotModel.setBones(this.legs.update(frameSeconds));
+        this.legsMs = performance.now() - began;
+        // The legs' traces are not the movement's.
+        this.world?.takeStats();
+      }
       this.robotModel.update(pose, sub(center, m.location));
     }
     this.capsuleMesh.update(
@@ -929,6 +953,8 @@ export class DriveMode {
       location: m ? { ...m.location } : null,
       fellOutOfWorld: this.fellOutOfWorld,
       error: this.error,
+      legsMs: this.legsMs,
+      legs: this.legs?.stepping.mode ?? null,
     };
   }
 
@@ -949,6 +975,7 @@ export class DriveMode {
     this.robotModel?.dispose();
     this.robotModel = null;
     this.legs = null;
+    this.legsFor = null;
     this.session = null;
     delete window.__wrfDrive;
   }

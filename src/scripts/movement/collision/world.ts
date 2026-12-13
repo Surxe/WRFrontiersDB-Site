@@ -37,7 +37,20 @@ export interface QueryHit {
   source?: string;
 }
 
+/**
+ * The collision profile a sweep runs with.
+ * - `pawn`: the robot's capsule (the movement).
+ * - `walking`: the `Walking` profile, the legs' floor traces
+ *   (findings/leg-live-2026-12-12.md section 2). It stops at solid geometry
+ *   and passes through invisible walls (`InvisibleWall` ignores the channel).
+ *   The export has no bit for it: a collider counts when it blocks both the
+ *   robot and the Visibility channel, which invisible walls do not.
+ */
+export type SweepChannel = 'pawn' | 'walking';
+
 export interface SweepOptions {
+  /** Default `pawn`. */
+  channel?: SweepChannel;
   /** Report a starting overlap only if moving into it (PrimitiveComponent's
    * "ignore blocking overlaps we are moving out of", the default for moves
    * without MOVECOMP_NeverIgnoreBlockingOverlaps). Plain world sweeps
@@ -60,8 +73,8 @@ export interface QueryStats {
 }
 
 /**
- * The channel a line trace runs on. Sweeps and overlaps are always the
- * robot capsule's (`pawn`).
+ * The channel a line trace runs on. Overlaps are always the robot
+ * capsule's (`pawn`); sweeps name theirs in SweepOptions.
  * - `pawn`: what a robot's capsule blocks on (the movement's floor traces).
  * - `visibility`: ECC_Visibility, the crosshair's aim trace
  *   (STargetComponent::CalculateTarget, findings/aim-trace-boundary-2026-12-10.md).

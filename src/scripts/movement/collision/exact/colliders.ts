@@ -24,6 +24,10 @@ export const CHANNEL_PAWN = 1;
  * (camera/aim_trace.ts). */
 export const CHANNEL_VISIBILITY = 2;
 export const CHANNEL_ALL = CHANNEL_PAWN | CHANNEL_VISIBILITY;
+/** What a sweep on the `Walking` profile (the legs' floor traces) needs to be
+ * stopped by: solid geometry. The export has no bit for that channel; a
+ * collider that blocks both channels stands in for it (SweepChannel). */
+export const CHANNEL_WALKING = CHANNEL_PAWN | CHANNEL_VISIBILITY;
 
 export interface BoxCollider {
   center: V3;
