@@ -2,7 +2,7 @@
  * The leg stepping's speed ratios and fly blend, as
  * `USMasterChassisAnimInstance` computes them each update (`0x14539ed30`;
  * findings/leg-stepping-2026-12-12.md section 3). Display only: movement
- * never reads them. Not drawn yet: the steps that use them are not ported.
+ * never reads them.
  */
 import type { ChassisAnimSettings } from '../../data/chassis_anim';
 import { fInterpTo } from '../../math/spring';
@@ -51,19 +51,22 @@ export function realVelocity(
   return onMovingBase ? vec(v.x, v.y, 0) : v;
 }
 
-export interface LegRatiosInput {
+export interface SpeedInput {
   dt: number;
-  /** The movement component's velocity. */
-  velocity: Vec3;
   /** `realVelocity` of this frame. */
   realVelocity: Vec3;
-  /** The mesh's forward axis, world. */
-  meshForward: Vec3;
   /** `0x145590360`: the provider's MaxWalkingSpeed, or MaxFallingSpeed
    * while falling or flying. Without effects, unlike GetMaxSpeed. */
   maxSpeed: number;
-  /** Last update's mode: the game selects the new one after this. */
-  mode: LegMode;
+}
+
+export interface RunningInput {
+  /** The movement component's velocity. */
+  velocity: Vec3;
+  /** The mesh's forward axis, world. */
+  meshForward: Vec3;
+  /** As SpeedInput's. */
+  maxSpeed: number;
 }
 
 type RatioSettings = Pick<
@@ -92,15 +95,15 @@ export class LegRatios {
 
   constructor(private readonly settings: RatioSettings) {}
 
-  update(input: LegRatiosInput): void {
-    this.updateSpeed(input);
-    this.updateFly(input.dt, input.mode);
-    // The game updates this one only while walking (mode 0).
-    if (input.mode === 'walk') this.updateRunning(input);
+  reset(): void {
+    this.walking = this.walkingSmooth = 0;
+    this.absolute = this.absoluteSmooth = 0;
+    this.running = this.runningExcess = this.runningExtra = 0;
+    this.flyAlpha = this.flyTimer = 0;
   }
 
   /** `0x1453c5630`. */
-  private updateSpeed({ dt, realVelocity: v, maxSpeed }: LegRatiosInput): void {
+  updateSpeed({ dt, realVelocity: v, maxSpeed }: SpeedInput): void {
     const speed = size(v);
     const ratio = (max: number): number =>
       f32(clamp01(safeDivide(speed, f32(max))));
@@ -121,19 +124,16 @@ export class LegRatios {
   }
 
   /** `0x1453b2600`, its first part: up in the air, down otherwise, linear. */
-  private updateFly(dt: number, mode: LegMode): void {
+  updateFly(dt: number, mode: LegMode): void {
     const time = f32(this.settings.flyStateBlendTime);
     const step = mode === 'air' ? f32(dt) : -f32(dt);
     this.flyTimer = Math.max(Math.min(f32(this.flyTimer + step), time), 0);
     this.flyAlpha = clamp01(f32(this.flyTimer / time));
   }
 
-  /** `0x1453c54b0` (virtual 167), with virtual 168 for the direction. */
-  private updateRunning({
-    velocity,
-    meshForward,
-    maxSpeed,
-  }: LegRatiosInput): void {
+  /** `0x1453c54b0` (virtual 167), with virtual 168 for the direction. The
+   * game updates it only while walking (mode 0). */
+  updateRunning({ velocity, meshForward, maxSpeed }: RunningInput): void {
     const speed = size(velocity);
     const over = Math.max(
       Math.min(

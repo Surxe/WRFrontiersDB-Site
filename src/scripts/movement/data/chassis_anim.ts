@@ -9,10 +9,9 @@
  *
  * Curves are kept in the export's shape and evaluated by rich_curve.ts.
  */
-import { parseRichCurve, type RichCurve } from './rich_curve';
-
-type XYZ = readonly [number, number, number];
-type Raw = Readonly<Record<string, unknown>>;
+import { Reader, type Raw, type XYZ } from './anim_reader';
+import { legSettings, type LegSettings } from './leg_anim';
+import type { RichCurve } from './rich_curve';
 
 /** `SPelvisSpringSettings`, per world axis. */
 export interface PelvisSpringSettings {
@@ -33,6 +32,13 @@ export interface JumpReactionSettings {
   zCurve: RichCurve;
   /** `JumpingXPelvisTrajectory`: empty for every two-legged chassis. */
   xCurve: RichCurve;
+  /** `JumpFootsLiftOffRatio`: the feet stay planted until the jump's
+   * progress over this is this (legs/jumps.ts). */
+  liftOffRatio: number;
+  /** `JetpackFXTurnOffTime`, s. */
+  turnOffTime: number;
+  /** `JumpEngineFXTimeRatio`. */
+  burstRatio: number;
 }
 
 export interface ChassisAnimSettings {
@@ -61,6 +67,8 @@ export interface ChassisAnimSettings {
   groundJump: JumpReactionSettings;
   /** A mid-air multi-jump's (any other key); no MVP chassis has one. */
   inAirJump: JumpReactionSettings;
+  /** The leg stepping's. */
+  legs: LegSettings;
 }
 
 /** The parsed tables the settings come from. */
@@ -83,47 +91,10 @@ const NATIVE = {
 
 const REF_PREFIX = 'OBJID_ChassisAnimation::';
 
-/** An empty FRichCurve: evaluates to 0. */
-const NO_CURVE: RichCurve = {
-  keys: [],
-  preInfinity: 'constant',
-  postInfinity: 'constant',
-  defaultValue: null,
-};
-
-/** Typed reads of one parsed struct; `where` names it in errors. */
-class Reader {
-  constructor(
-    private readonly raw: Raw,
-    readonly where: string
-  ) {}
-
-  struct(key: string): Reader {
-    const value = this.raw[key];
-    if (typeof value !== 'object' || value === null)
-      throw new Error(`${this.where}.${key}: missing from the data`);
-    return new Reader(value as Raw, `${this.where}.${key}`);
-  }
-
-  number(key: string, native?: number): number {
-    const value = this.raw[key] ?? native;
-    if (typeof value !== 'number')
-      throw new Error(`${this.where}.${key}: missing from the data`);
-    return value;
-  }
-
-  xyz(key: string): XYZ {
-    const v = this.struct(key);
-    return [v.number('X'), v.number('Y'), v.number('Z')];
-  }
-
-  /** The Parser leaves out a curve with no keys. */
-  curve(key: string): RichCurve {
-    return this.raw[key] === undefined
-      ? NO_CURVE
-      : parseRichCurve(this.raw[key], `${this.where}.${key}`);
-  }
-}
+/** The jump settings' constructor values (`0x145161ad9` on). */
+const JUMP_LIFT_OFF_RATIO = 0.5;
+const JUMP_TURN_OFF_TIME = 1.5;
+const JUMP_BURST_RATIO = 0.5;
 
 const pelvisSpring = (r: Reader): PelvisSpringSettings => ({
   stiffness: r.xyz('stiffness'),
@@ -137,6 +108,9 @@ const jumpReaction = (r: Reader): JumpReactionSettings => ({
   scale: r.number('pelvis_addition'),
   zCurve: r.curve('z_trajectory'),
   xCurve: r.curve('x_trajectory'),
+  liftOffRatio: r.number('feet_lift_off_ratio', JUMP_LIFT_OFF_RATIO),
+  turnOffTime: r.number('jets_turn_off_time', JUMP_TURN_OFF_TIME),
+  burstRatio: r.number('jets_burst_ratio', JUMP_BURST_RATIO),
 });
 
 /** `BP_Module_Loki_Chassis.0` -> `Loki`. */
@@ -187,5 +161,6 @@ export function chassisAnimSettings(
     surfacePitchCurve: surface.curve('y'),
     groundJump: jumpReaction(r.struct('ground_jump')),
     inAirJump: jumpReaction(r.struct('in_air_jump')),
+    legs: legSettings(r),
   };
 }
