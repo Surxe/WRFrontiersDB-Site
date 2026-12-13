@@ -1,0 +1,7 @@
+{
+  // The type-check gate (npm run check). tests/ is left out on purpose: vitest
+  // does not type-check, and type errors in tests are accepted. Editors still
+  // use tsconfig.json, which includes tests/.
+  "extends": "./tsconfig.json",
+  "exclude": ["dist", "tests"]
+}

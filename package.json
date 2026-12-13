@@ -14,6 +14,7 @@
     "preview": "astro preview",
     "astro": "astro",
     "lint": "eslint . --ext .js,.ts,.astro --max-warnings 0",
+    "check": "astro check --tsconfig tsconfig.check.json",
     "lint:styles": "node vendor/wrf-design/lint-styles.cjs --config .wrf-lint.json",
     "format:check": "prettier --check \"**/*.{js,ts,astro,json,md}\"",
     "vitest": "vitest run",
@@ -25,6 +26,8 @@
     "three": "^0.186.1"
   },
   "devDependencies": {
+    "@astrojs/check": "0.9.4",
+    "@astrojs/language-server": "2.15.4",
     "@types/three": "^0.186.0",
     "@typescript-eslint/eslint-plugin": "^8.52.0",
     "@typescript-eslint/parser": "^8.52.0",
@@ -36,6 +39,7 @@
     "prettier": "^3.7.4",
     "prettier-plugin-astro": "^0.14.1",
     "tsx": "^4.7.0",
+    "typescript": "~5.9",
     "vitest": "^4.0.16"
   }
 }
