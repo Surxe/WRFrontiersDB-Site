@@ -17,7 +17,7 @@ import {
   transform,
   transformPosition,
 } from '../../src/scripts/movement/math/transform';
-import { vec, type Vec3 } from '../../src/scripts/movement/math/vec';
+import { sub, vec, type Vec3 } from '../../src/scripts/movement/math/vec';
 import type { InputState } from '../../src/scripts/movement/input/input_state';
 import { RobotLegs } from '../../src/scripts/movement/rules/mesh_pose/legs/robot_legs';
 import type { MovementSession } from '../../src/scripts/movement/session';
@@ -200,6 +200,36 @@ describe('legs on a flat floor (Loki)', () => {
     expect(air).toBeGreaterThan(jumped);
     // Open: landed from a jump in place, the feet stay where they hung
     // until the robot walks (findings/leg-live-2026-12-12.md section 9).
+  });
+
+  it('jump and strafe: the hanging feet trail, but stay under the hips', () => {
+    // Strafing turns the robot; the feet hang on springs in the world and
+    // trail it. Worst angle from straight down, measured 2026-12-12: 51
+    // degrees (right foot, D, 60 fps), 65 without the sway's last step over the
+    // whole update (sway.ts, `0x1453c4afe`).
+    for (const key of [1, -1]) {
+      const { session, legs } = flat();
+      let worstAngle = 0;
+      for (let i = 0; i < Math.round(4 / DT); i++) {
+        const t = i * DT;
+        session.update(DT, {
+          ...still(),
+          right: t > 0.9 && t < 2.5 ? key : 0,
+          jump: t > 0.5 && t < 0.6,
+        });
+        legs.update(DT);
+        const { body } = legs.stepping;
+        if (body.mode !== 'air') continue;
+        for (const foot of [body.left, body.right]) {
+          const d = sub(foot.now.Translation, body.hip(foot));
+          worstAngle = Math.max(
+            worstAngle,
+            (Math.atan2(Math.hypot(d.x, d.y), -d.z) * 180) / Math.PI
+          );
+        }
+      }
+      expect(worstAngle).toBeLessThan(55);
+    }
   });
 });
 

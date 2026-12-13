@@ -187,8 +187,9 @@ export class LegSway {
     const here = axes(mesh.Translation);
     const goal = axes(target);
     const place = axes(this.place);
-    for (let left = total; left > 1e-4; left -= SPRING_STEP) {
-      const dt = Math.min(left, SPRING_STEP);
+    // `StepSwaySpring` (`0x14537e4d0`): sub-steps of at most 1/60 s over
+    // the update, then once more over the whole update (`0x1453c4afe`).
+    const step = (dt: number): void => {
       const apart = place.map((p, i) => Math.abs(p - here[i]));
       for (let i = 0; i < 3; i++) {
         const start = f32(range * f32(SWAY.clampStart));
@@ -210,7 +211,10 @@ export class LegSway {
           1
         );
       }
-    }
+    };
+    for (let left = total; left > 1e-4; left -= SPRING_STEP)
+      step(Math.min(left, SPRING_STEP));
+    step(total);
     this.place = vec(place[0], place[1], place[2]);
   }
 
