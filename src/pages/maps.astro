@@ -36,12 +36,15 @@ const mapLabel = (map: GameMap): LocalizationKey =>
   (map.id === 'FiringRange'
     ? strings.firingRange
     : { InvariantString: map.id });
-const modeLabel = (mode: MapMode): LocalizationKey =>
-  mode.name ?? { InvariantString: mode.id };
 const maps = sortMaps(
   Object.values(getParseObjects<GameMap>('Objects/Map.json')),
   (map) => getDefaultString(mapLabel(map)) ?? map.id
 );
+// A map no game mode plays on has a mode of its own, named after the map.
+const modeLabel = (mode: MapMode): LocalizationKey => {
+  const own = maps.find(({ id }) => id === mode.id);
+  return mode.name ?? (own ? mapLabel(own) : { InvariantString: mode.id });
+};
 // Every mode any map has, in the order the maps list them.
 const modes = new Map<string, MapMode>();
 for (const map of maps) {
@@ -430,6 +433,124 @@ const legend: { color: number; label: LocalizationKey }[] = [
       background: var(--wrf-overlay-bg);
       transform: translate(-50%, -50%);
     }
+  }
+
+  /* Drive mode's debug readout (map_viewer/drive/overlay.ts), under the
+     start overlay; it takes no pointer events, so the canvas keeps the
+     mouse. */
+  :global(#map-canvas .drive-overlay) {
+    position: absolute;
+    top: 3.25rem;
+    left: var(--viewer-inset-left, 0.5rem);
+    max-width: min(48rem, calc(100% - 1rem));
+    max-height: calc(100% - 6rem);
+    margin: 0;
+    padding: 0.4rem 0.6rem;
+    overflow: hidden;
+    border: 1px solid var(--wrf-border);
+    border-radius: var(--wrf-radius-sm);
+    background: var(--wrf-overlay-bg);
+    color: var(--wrf-text);
+    font-family: var(--wrf-font-mono);
+    font-size: 0.72rem;
+    line-height: 1.35;
+    white-space: pre-wrap;
+    pointer-events: none;
+  }
+
+  :global(#map-canvas .drive-overlay.is-error) {
+    color: var(--wrf-danger);
+  }
+
+  /* Drive mode's HUD (map_viewer/drive/hud.ts): speed, fuel gauge, spawn,
+     bottom centre over the canvas; no pointer events. */
+  :global(#map-canvas .drive-hud) {
+    position: absolute;
+    bottom: 3.5rem;
+    left: 50%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.4rem 0.8rem;
+    border: 1px solid var(--wrf-border);
+    border-radius: var(--wrf-radius-sm);
+    background: var(--wrf-overlay-bg);
+    color: var(--wrf-text);
+    font-variant-numeric: tabular-nums;
+    transform: translateX(-50%);
+    pointer-events: none;
+  }
+
+  :global(#map-canvas .drive-hud[hidden]) {
+    display: none;
+  }
+
+  :global(#map-canvas .drive-hud-speed) {
+    display: flex;
+    align-items: baseline;
+    gap: 0.35rem;
+  }
+
+  :global(#map-canvas .drive-hud-kmh) {
+    min-width: 3ch;
+    font-size: 1.6rem;
+    font-weight: bold;
+    text-align: right;
+  }
+
+  :global(#map-canvas .drive-hud-unit),
+  :global(#map-canvas .drive-hud-cms),
+  :global(#map-canvas .drive-hud-fuel-text),
+  :global(#map-canvas .drive-hud-spawn) {
+    color: var(--wrf-text-muted);
+    font-size: 0.75rem;
+  }
+
+  :global(#map-canvas .drive-hud-fuel) {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  :global(#map-canvas .drive-hud-bar) {
+    position: relative;
+    width: 14rem;
+    height: 0.6rem;
+    overflow: hidden;
+    border: 1px solid var(--wrf-border);
+    border-radius: var(--wrf-radius-sm);
+  }
+
+  :global(#map-canvas .drive-hud-fill) {
+    height: 100%;
+    background: var(--wrf-accent);
+  }
+
+  :global(#map-canvas .drive-hud-fill.is-blocked) {
+    background: var(--wrf-warning);
+  }
+
+  :global(#map-canvas .drive-hud-mark) {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: var(--wrf-text);
+  }
+
+  :global(#map-canvas .drive-hud-mark.is-dash) {
+    background: var(--wrf-text-muted);
+  }
+
+  :global(#map-canvas .drive-hud-rec) {
+    color: var(--wrf-danger);
+    font-size: 0.75rem;
+    font-weight: bold;
+  }
+
+  :global(#map-canvas .drive-hud-rec[hidden]) {
+    display: none;
   }
 
   /* Pin labels (pins.ts), centered just above their pin. Cards take no

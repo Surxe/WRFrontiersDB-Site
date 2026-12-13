@@ -1,0 +1,852 @@
+{
+ "source": "findings/camera-shoulder-verify-2026-12-11.md; fits by findings/tools/py/fr_cam_lane_fit.py (cam_lane_holds.py) on CAM-shoulder-Tyr-13-1/-2 (2026-12-10), Tyr 13 + Pursuer torso standing at Firing Range spawn 1",
+ "recordings": [
+  "file:///mnt/os-shared/dev/wrf-movement-sim/recordings/firing-range/2026-12-10/CAM-shoulder-Tyr-13-1.mp4",
+  "file:///mnt/os-shared/dev/wrf-movement-sim/recordings/firing-range/2026-12-10/CAM-shoulder-Tyr-13-2.mp4"
+ ],
+ "notes": "Camera x (cm, UE) from the lane edges at each hold: `sideways` with the height held at the sim camera's, `free` with x and z both fitted (z in cm). pitch: fr_view_track.py median. edges: matched px of the lane edges x -39998 / -37998. yaw: the tracked yaw (fr_view_track.py); UE view yaw = 90 - yaw.",
+ "pullBack": {
+  "note": "frames from the cut until the view is still (findings/camera-shoulder-windows-2026-12-10.md, the Z presses); take 2 into the centre is left out (mouse moved)",
+  "intoCentre": [
+   74
+  ],
+  "outOfCentre": [
+   64,
+   62
+  ]
+ },
+ "holds": [
+  {
+   "take": 1,
+   "side": "R",
+   "frames": [
+    16,
+    128
+   ],
+   "pitch": -0.05,
+   "sideways": {
+    "x": -39960,
+    "frameSd": 160,
+    "spread": 400,
+    "edges": [
+     130,
+     0
+    ]
+   },
+   "free": {
+    "x": -39930,
+    "z": 8483,
+    "frameSd": [
+     39,
+     144
+    ],
+    "spread": 140,
+    "edges": [
+     200,
+     0
+    ]
+   },
+   "yaw": -0.05
+  },
+  {
+   "take": 1,
+   "side": "R",
+   "frames": [
+    178,
+    254
+   ],
+   "pitch": -3.25,
+   "sideways": {
+    "x": -40000,
+    "frameSd": 135,
+    "spread": 145,
+    "edges": [
+     86,
+     0
+    ]
+   },
+   "free": {
+    "x": -39980,
+    "z": 8569,
+    "frameSd": [
+     0,
+     85
+    ],
+    "spread": 5,
+    "edges": [
+     163,
+     33
+    ]
+   },
+   "yaw": 0.4
+  },
+  {
+   "take": 1,
+   "side": "R",
+   "frames": [
+    324,
+    403
+   ],
+   "pitch": -9.8,
+   "sideways": {
+    "x": -39990,
+    "frameSd": 0,
+    "spread": 10,
+    "edges": [
+     265,
+     215
+    ]
+   },
+   "free": {
+    "x": -39980,
+    "z": 8284,
+    "frameSd": [
+     4,
+     23
+    ],
+    "spread": 35,
+    "edges": [
+     265,
+     215
+    ]
+   },
+   "yaw": 1.95
+  },
+  {
+   "take": 1,
+   "side": "R",
+   "frames": [
+    484,
+    546
+   ],
+   "pitch": -18.2,
+   "sideways": {
+    "x": -39990,
+    "frameSd": 0,
+    "spread": 10,
+    "edges": [
+     191,
+     332
+    ]
+   },
+   "free": {
+    "x": -39970,
+    "z": 8459,
+    "frameSd": [
+     5,
+     5
+    ],
+    "spread": 20,
+    "edges": [
+     191,
+     332
+    ]
+   },
+   "yaw": 2.85
+  },
+  {
+   "take": 1,
+   "side": "R",
+   "frames": [
+    618,
+    664
+   ],
+   "pitch": -33.65,
+   "sideways": {
+    "x": -39970,
+    "frameSd": 0,
+    "spread": 0,
+    "edges": [
+     366,
+     880
+    ]
+   },
+   "free": {
+    "x": -39960,
+    "z": 8589,
+    "frameSd": [
+     0,
+     0
+    ],
+    "spread": 10,
+    "edges": [
+     366,
+     880
+    ]
+   },
+   "yaw": 3.35
+  },
+  {
+   "take": 1,
+   "side": "L",
+   "frames": [
+    1424,
+    1506
+   ],
+   "pitch": -0.55,
+   "sideways": {
+    "x": -38400,
+    "frameSd": 0,
+    "spread": 10,
+    "edges": [
+     0,
+     86
+    ]
+   },
+   "free": {
+    "x": -38640,
+    "z": 8775,
+    "frameSd": [
+     0,
+     5
+    ],
+    "spread": 10,
+    "edges": [
+     108,
+     298
+    ]
+   },
+   "yaw": -0.05
+  },
+  {
+   "take": 1,
+   "side": "L",
+   "frames": [
+    1552,
+    1597
+   ],
+   "pitch": -4.2,
+   "sideways": {
+    "x": -38400,
+    "frameSd": 4,
+    "spread": 10,
+    "edges": [
+     0,
+     91
+    ]
+   },
+   "free": {
+    "x": -38660,
+    "z": 9001,
+    "frameSd": [
+     4,
+     4
+    ],
+    "spread": 5,
+    "edges": [
+     115,
+     331
+    ]
+   },
+   "yaw": -0.1
+  },
+  {
+   "take": 1,
+   "side": "C",
+   "frames": [
+    3490,
+    3574
+   ],
+   "pitch": -1.05,
+   "sideways": {
+    "x": -39190,
+    "frameSd": 8,
+    "spread": 25,
+    "edges": [
+     0,
+     207
+    ]
+   },
+   "free": {
+    "x": -38880,
+    "z": 8997,
+    "frameSd": [
+     345,
+     108
+    ],
+    "spread": 205,
+    "edges": [
+     261,
+     41
+    ]
+   },
+   "yaw": -0.15
+  },
+  {
+   "take": 1,
+   "side": "C",
+   "frames": [
+    3648,
+    3755
+   ],
+   "pitch": -4.55,
+   "sideways": {
+    "x": -39170,
+    "frameSd": 12,
+    "spread": 15,
+    "edges": [
+     0,
+     376
+    ]
+   },
+   "free": {
+    "x": -39360,
+    "z": 8753,
+    "frameSd": [
+     89,
+     132
+    ],
+    "spread": 240,
+    "edges": [
+     71,
+     462
+    ]
+   },
+   "yaw": 0.3
+  },
+  {
+   "take": 1,
+   "side": "C",
+   "frames": [
+    3838,
+    3985
+   ],
+   "pitch": -12.65,
+   "sideways": {
+    "x": -39180,
+    "frameSd": 4,
+    "spread": 5,
+    "edges": [
+     445,
+     257
+    ]
+   },
+   "free": {
+    "x": -39180,
+    "z": 8612,
+    "frameSd": [
+     162,
+     241
+    ],
+    "spread": 215,
+    "edges": [
+     445,
+     265
+    ]
+   },
+   "yaw": 0.45
+  },
+  {
+   "take": 1,
+   "side": "C",
+   "frames": [
+    4072,
+    4153
+   ],
+   "pitch": -25.75,
+   "sideways": {
+    "x": -39190,
+    "frameSd": 0,
+    "spread": 35,
+    "edges": [
+     66,
+     291
+    ]
+   },
+   "free": {
+    "x": -39020,
+    "z": 9222,
+    "frameSd": [
+     30,
+     77
+    ],
+    "spread": 70,
+    "edges": [
+     891,
+     0
+    ]
+   },
+   "yaw": 2.35
+  },
+  {
+   "take": 1,
+   "side": "C",
+   "frames": [
+    4242,
+    4290
+   ],
+   "pitch": -45.65,
+   "sideways": {
+    "x": -39170,
+    "frameSd": 0,
+    "spread": 25,
+    "edges": [
+     0,
+     436
+    ]
+   },
+   "free": {
+    "x": -39190,
+    "z": 8880,
+    "frameSd": [
+     0,
+     4
+    ],
+    "spread": 5,
+    "edges": [
+     392,
+     436
+    ]
+   },
+   "yaw": 1.15
+  },
+  {
+   "take": 2,
+   "side": "R",
+   "frames": [
+    16,
+    102
+   ],
+   "pitch": -0.05,
+   "sideways": {
+    "x": -39990,
+    "frameSd": 191,
+    "spread": 400,
+    "edges": [
+     94,
+     0
+    ]
+   },
+   "free": {
+    "x": -39980,
+    "z": 8533,
+    "frameSd": [
+     19,
+     207
+    ],
+    "spread": 5,
+    "edges": [
+     164,
+     0
+    ]
+   },
+   "yaw": -0.05
+  },
+  {
+   "take": 2,
+   "side": "R",
+   "frames": [
+    204,
+    293
+   ],
+   "pitch": -5.35,
+   "sideways": {
+    "x": -40010,
+    "frameSd": 4,
+    "spread": 15,
+    "edges": [
+     91,
+     0
+    ]
+   },
+   "free": {
+    "x": -39980,
+    "z": 8898,
+    "frameSd": [
+     6,
+     8
+    ],
+    "spread": 20,
+    "edges": [
+     170,
+     38
+    ]
+   },
+   "yaw": 0.35
+  },
+  {
+   "take": 2,
+   "side": "R",
+   "frames": [
+    379,
+    439
+   ],
+   "pitch": -12.75,
+   "sideways": {
+    "x": -40000,
+    "frameSd": 24,
+    "spread": 30,
+    "edges": [
+     105,
+     238
+    ]
+   },
+   "free": {
+    "x": -39980,
+    "z": 8432,
+    "frameSd": [
+     0,
+     5
+    ],
+    "spread": 10,
+    "edges": [
+     105,
+     303
+    ]
+   },
+   "yaw": 0.45
+  },
+  {
+   "take": 2,
+   "side": "R",
+   "frames": [
+    522,
+    593
+   ],
+   "pitch": -23.75,
+   "sideways": {
+    "x": -39940,
+    "frameSd": 0,
+    "spread": 5,
+    "edges": [
+     256,
+     490
+    ]
+   },
+   "free": {
+    "x": -39940,
+    "z": 8539,
+    "frameSd": [
+     5,
+     5
+    ],
+    "spread": 15,
+    "edges": [
+     256,
+     490
+    ]
+   },
+   "yaw": 0.5
+  },
+  {
+   "take": 2,
+   "side": "L",
+   "frames": [
+    1368,
+    1425
+   ],
+   "pitch": -0.55,
+   "sideways": {
+    "x": -38350,
+    "frameSd": 8,
+    "spread": 0,
+    "edges": [
+     33,
+     85
+    ]
+   },
+   "free": {
+    "x": -38570,
+    "z": 8745,
+    "frameSd": [
+     12,
+     22
+    ],
+    "spread": 15,
+    "edges": [
+     75,
+     315
+    ]
+   },
+   "yaw": -0.9
+  },
+  {
+   "take": 2,
+   "side": "L",
+   "frames": [
+    1477,
+    1548
+   ],
+   "pitch": -4.8,
+   "sideways": {
+    "x": -38400,
+    "frameSd": 0,
+    "spread": 10,
+    "edges": [
+     53,
+     93
+    ]
+   },
+   "free": {
+    "x": -38680,
+    "z": 9025,
+    "frameSd": [
+     4,
+     5
+    ],
+    "spread": 15,
+    "edges": [
+     106,
+     277
+    ]
+   },
+   "yaw": -0.1
+  },
+  {
+   "take": 2,
+   "side": "L",
+   "frames": [
+    1610,
+    1678
+   ],
+   "pitch": -12.45,
+   "sideways": {
+    "x": -38400,
+    "frameSd": 4,
+    "spread": 10,
+    "edges": [
+     129,
+     117
+    ]
+   },
+   "free": {
+    "x": -38580,
+    "z": 8976,
+    "frameSd": [
+     13,
+     49
+    ],
+    "spread": 40,
+    "edges": [
+     0,
+     327
+    ]
+   },
+   "yaw": -0.3
+  },
+  {
+   "take": 2,
+   "side": "L",
+   "frames": [
+    1760,
+    1848
+   ],
+   "pitch": -32.9,
+   "sideways": {
+    "x": -38430,
+    "frameSd": 0,
+    "spread": 15,
+    "edges": [
+     535,
+     61
+    ]
+   },
+   "free": {
+    "x": -38380,
+    "z": 8657,
+    "frameSd": [
+     22,
+     26
+    ],
+    "spread": 145,
+    "edges": [
+     697,
+     169
+    ]
+   },
+   "yaw": -0.4
+  },
+  {
+   "take": 2,
+   "side": "L",
+   "frames": [
+    2161,
+    2231
+   ],
+   "pitch": -3.1,
+   "sideways": {
+    "x": -38400,
+    "frameSd": 0,
+    "spread": 10,
+    "edges": [
+     0,
+     88
+    ]
+   },
+   "free": {
+    "x": -38670,
+    "z": 8935,
+    "frameSd": [
+     0,
+     4
+    ],
+    "spread": 10,
+    "edges": [
+     105,
+     306
+    ]
+   },
+   "yaw": 0.05
+  },
+  {
+   "take": 2,
+   "side": "C",
+   "frames": [
+    2927,
+    3004
+   ],
+   "pitch": -0.5,
+   "sideways": {
+    "x": -39170,
+    "frameSd": 9,
+    "spread": 20,
+    "edges": [
+     123,
+     202
+    ]
+   },
+   "free": {
+    "x": -38870,
+    "z": 9004,
+    "frameSd": [
+     191,
+     294
+    ],
+    "spread": 195,
+    "edges": [
+     405,
+     33
+    ]
+   },
+   "yaw": -0.25
+  },
+  {
+   "take": 2,
+   "side": "C",
+   "frames": [
+    3071,
+    3163
+   ],
+   "pitch": -4.75,
+   "sideways": {
+    "x": -39180,
+    "frameSd": 8,
+    "spread": 5,
+    "edges": [
+     206,
+     308
+    ]
+   },
+   "free": {
+    "x": -39180,
+    "z": 8447,
+    "frameSd": [
+     0,
+     12
+    ],
+    "spread": 110,
+    "edges": [
+     206,
+     308
+    ]
+   },
+   "yaw": 0.3
+  },
+  {
+   "take": 2,
+   "side": "C",
+   "frames": [
+    3222,
+    3336
+   ],
+   "pitch": -11.8,
+   "sideways": {
+    "x": -39190,
+    "frameSd": 4,
+    "spread": 0,
+    "edges": [
+     376,
+     230
+    ]
+   },
+   "free": {
+    "x": -39320,
+    "z": 8791,
+    "frameSd": [
+     88,
+     136
+    ],
+    "spread": 175,
+    "edges": [
+     0,
+     696
+    ]
+   },
+   "yaw": 0.6
+  },
+  {
+   "take": 2,
+   "side": "C",
+   "frames": [
+    3427,
+    3508
+   ],
+   "pitch": -23.3,
+   "sideways": {
+    "x": -39160,
+    "frameSd": 7,
+    "spread": 35,
+    "edges": [
+     0,
+     292
+    ]
+   },
+   "free": {
+    "x": -39060,
+    "z": 9062,
+    "frameSd": [
+     67,
+     141
+    ],
+    "spread": 165,
+    "edges": [
+     568,
+     0
+    ]
+   },
+   "yaw": 0.95
+  },
+  {
+   "take": 2,
+   "side": "C",
+   "frames": [
+    3597,
+    3650
+   ],
+   "pitch": -44.95,
+   "sideways": {
+    "x": -39170,
+    "frameSd": 0,
+    "spread": 30,
+    "edges": [
+     0,
+     411
+    ]
+   },
+   "free": {
+    "x": -39190,
+    "z": 8888,
+    "frameSd": [
+     0,
+     5
+    ],
+    "spread": 5,
+    "edges": [
+     391,
+     411
+    ]
+   },
+   "yaw": 1.5
+  }
+ ]
+}

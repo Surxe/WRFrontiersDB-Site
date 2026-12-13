@@ -9,6 +9,8 @@
     "build:github-pages": "astro build",
     "sync:slugs": "tsx scripts/sync-slugs.ts",
     "screenshots": "tsx scripts/screenshots/run.ts",
+    "bench:drive": "tsx scripts/movement/bench.ts",
+    "bench:collision": "tsx scripts/movement/bench_collision.ts",
     "preview": "astro preview",
     "astro": "astro",
     "lint": "eslint . --ext .js,.ts,.astro --max-warnings 0",

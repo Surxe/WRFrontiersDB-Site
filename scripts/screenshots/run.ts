@@ -20,11 +20,17 @@ import {
   type DevServer,
   type Scenario,
 } from './harness';
+import { driveLegs } from './scenarios/drive_legs';
 import { maps } from './scenarios/maps';
 import { modelsCompare } from './scenarios/models_compare';
 import { modelsMobile } from './scenarios/models_mobile';
 
-const SCENARIOS: readonly Scenario[] = [modelsCompare, modelsMobile, maps];
+const SCENARIOS: readonly Scenario[] = [
+  modelsCompare,
+  modelsMobile,
+  maps,
+  driveLegs,
+];
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
 

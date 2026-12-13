@@ -4,6 +4,85 @@ import tsParser from '@typescript-eslint/parser';
 import astroPlugin from 'eslint-plugin-astro';
 import astroParser from 'astro-eslint-parser';
 
+// The movement simulation (src/scripts/movement/) is plain TypeScript: no
+// three.js, no DOM, nothing from the viewers or robot code. The map viewer
+// depends on it, never the reverse. Inside it, data/ depends on nothing else
+// in movement/, engine/ never reaches into rules/, and engine/, rules/ and camera/ use
+// only the CollisionWorld interface (collision/world), never the exact
+// collision layer behind it. (Flat config replaces a rule's options per
+// block, so each block lists every pattern that applies to it.)
+const MOVEMENT = 'src/scripts/movement';
+const NOT_VIEWER = [
+  {
+    group: ['three', 'three/*'],
+    message: 'movement/ must not depend on three.js.',
+  },
+  {
+    regex: '(^|/)(map_viewer|viewer3d|robot|model_viewer)(/|$)',
+    message:
+      'movement/ must not depend on the viewers or robot code; they depend on it.',
+  },
+];
+const NOT_COLLISION_IMPL = [
+  {
+    regex: '(^|/)collision/(exact|export_loader|known_gaps)(/|$)',
+    message:
+      'Depend on the CollisionWorld interface (collision/world), not its implementation.',
+  },
+];
+const restrict = (...groups) => ['error', { patterns: groups.flat() }];
+const movementRules = [
+  {
+    files: [`${MOVEMENT}/**/*.ts`],
+    rules: {
+      'no-restricted-imports': restrict(NOT_VIEWER),
+      'no-restricted-globals': [
+        'error',
+        'window',
+        'document',
+        'navigator',
+        'localStorage',
+        'requestAnimationFrame',
+        'HTMLElement',
+      ],
+    },
+  },
+  {
+    files: [`${MOVEMENT}/engine/**/*.ts`],
+    rules: {
+      'no-restricted-imports': restrict(NOT_VIEWER, NOT_COLLISION_IMPL, [
+        {
+          regex: '(^|/)rules(/|$)',
+          message: 'engine/ is stock UE; rules/ builds on it, not the reverse.',
+        },
+      ]),
+    },
+  },
+  {
+    files: [`${MOVEMENT}/rules/**/*.ts`],
+    rules: {
+      'no-restricted-imports': restrict(NOT_VIEWER, NOT_COLLISION_IMPL),
+    },
+  },
+  {
+    files: [`${MOVEMENT}/camera/**/*.ts`],
+    rules: {
+      'no-restricted-imports': restrict(NOT_VIEWER, NOT_COLLISION_IMPL),
+    },
+  },
+  {
+    files: [`${MOVEMENT}/data/**/*.ts`],
+    rules: {
+      'no-restricted-imports': restrict(NOT_VIEWER, [
+        {
+          regex: '^\\.\\./',
+          message: 'data/ depends on nothing else in movement/.',
+        },
+      ]),
+    },
+  },
+];
+
 export default [
   // Ignore patterns
   {
@@ -122,4 +201,6 @@ export default [
       'no-unused-vars': 'off',
     },
   },
+
+  ...movementRules,
 ];

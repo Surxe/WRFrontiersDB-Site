@@ -116,13 +116,19 @@ export function tintRange(pins: MapPins): [number, number] | null {
   return box ? [box[0][2], box[1][2]] : null;
 }
 
+/** Every spawn point, the first team's first (in data order otherwise):
+ * drive mode's spawn list. */
+export function spawnPins(pins: readonly Pin[]): Pin[] {
+  const spawns = pins.filter(({ type }) => type === 'spawn');
+  return [
+    ...spawns.filter(({ team }) => team === 0),
+    ...spawns.filter(({ team }) => team !== 0),
+  ];
+}
+
 /** The first team's first spawn point, where the camera starts. */
 export function firstSpawn(pins: readonly Pin[]): Pin | null {
-  return (
-    pins.find(({ type, team }) => type === 'spawn' && team === 0) ??
-    pins.find(({ type }) => type === 'spawn') ??
-    null
-  );
+  return spawnPins(pins)[0] ?? null;
 }
 
 // ---------------------------------------------------------------- drawing
