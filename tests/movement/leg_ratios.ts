@@ -108,7 +108,7 @@ describe('leg ratios', () => {
 
   it('the fly blend is linear over FlyStateBlendTime, both ways', () => {
     const r = new LegRatios(SETTINGS);
-    const run = (mode: LegRatiosInput['mode'], n: number) => {
+    const run = (mode: RatiosInput['mode'], n: number) => {
       for (let i = 0; i < n; i++) update(r, input(vec(0, 0, 0), { mode }));
       return r.flyAlpha;
     };
