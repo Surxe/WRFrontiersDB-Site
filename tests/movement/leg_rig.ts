@@ -126,10 +126,11 @@ describe('the feet', () => {
 
   /**
    * The rigs whose foot controls do not rest at the model's foot bones, by
-   * how far (cm): they were copied from another robot's. Their feet are
-   * that far from where the stepping puts them, in UE too.
+   * how far (cm): most were copied from another robot's, and Mercury's own
+   * initial control pose sits off its bones. Their feet are that far from
+   * where the stepping puts them, in UE too.
    */
-  it('rest at the foot bones, but for seven rigs', () => {
+  it('rest at the foot bones, but for eight rigs', () => {
     const apart = byRig.flatMap((c) => {
       const foot = legRig(c).restBone(c.leftFoot)!.Translation;
       const gap = distance(controlRest(c)[0].Translation, foot);
@@ -141,6 +142,7 @@ describe('the feet', () => {
       CR_Garuda_Chassis: 41,
       CR_Heike_Chassis: 40,
       CR_Hitcher_Chassis: 20,
+      CR_Mercury_Chassis: 41,
       CR_Mesa_Chassis: 34,
       CR_Wyrm_Chassis: 22,
     });
