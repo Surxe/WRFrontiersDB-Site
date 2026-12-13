@@ -146,8 +146,7 @@ export class DashActionState {
     this.started = true;
     const m = this.dash.movement;
     const holder = actionHolder(d.index);
-    if (d.maxSpeedModifier)
-      m.maxSpeedChannel.set(holder, d.maxSpeedModifier);
+    if (d.maxSpeedModifier) m.maxSpeedChannel.set(holder, d.maxSpeedModifier);
     const impulse = rotatorRotateVector(
       vectorRotation(this.dash.direction),
       vec(d.startImpulse.x, d.startImpulse.y, d.startImpulse.z)

@@ -85,7 +85,7 @@ describe('stat channels (Channel::Apply 0x1453ede60, modifier 0x1453ee060)', () 
 describe('talent data (PilotTalent.json, the Blueprints)', () => {
   const table = () => readTable('PilotTalent');
 
-  it("Frontliner: Grow by SpeedBoostTalents (0.2) on MaxSpeed and MaxAcceleration, 10 s, Reactivate", () => {
+  it('Frontliner: Grow by SpeedBoostTalents (0.2) on MaxSpeed and MaxAcceleration, 10 s, Reactivate', () => {
     const t = parseTalent(table(), FRONTLINER);
     if (!t.moves) throw new Error('Frontliner moves');
     expect(t.name).toBe('Frontliner');

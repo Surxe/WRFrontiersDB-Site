@@ -94,7 +94,10 @@ export class PilotTalents {
   readonly running: PilotTalent[];
   readonly inert: { id: string; name: string; why: string }[];
 
-  constructor(movement: TunedCharacterMovement, talents: readonly TalentData[]) {
+  constructor(
+    movement: TunedCharacterMovement,
+    talents: readonly TalentData[]
+  ) {
     this.running = [];
     this.inert = [];
     for (const t of talents) {

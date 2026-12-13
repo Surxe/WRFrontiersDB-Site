@@ -88,7 +88,8 @@ const INERT: Readonly<Record<string, string>> = {
 
 function entry(table: Readonly<Record<string, unknown>>, id: string): Raw {
   const e = table[id];
-  if (!e || typeof e !== 'object') throw new Error(`${id}: not in PilotTalent.json`);
+  if (!e || typeof e !== 'object')
+    throw new Error(`${id}: not in PilotTalent.json`);
   return e as Raw;
 }
 
@@ -127,7 +128,8 @@ export function parseTalent(
   id: string
 ): TalentData {
   const e = entry(table, id);
-  if (id in INERT) return { moves: false, id, name: name(e, id), why: INERT[id] };
+  if (id in INERT)
+    return { moves: false, id, name: name(e, id), why: INERT[id] };
   if (id === FRONTLINER) {
     const value = stat(e, id, SPEED);
     return {
@@ -163,5 +165,7 @@ export function parseTalent(
       stat: { id: SPEED, value },
     };
   }
-  throw new Error(`${id}: talent not read (findings/talent-buffs-2026-12-08.md)`);
+  throw new Error(
+    `${id}: talent not read (findings/talent-buffs-2026-12-08.md)`
+  );
 }

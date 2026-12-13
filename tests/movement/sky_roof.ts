@@ -87,7 +87,11 @@ describe('the sky roof in the sim (Tyr-13-1 replay)', () => {
       start: matchStart('Terminus', 'Spearhead', 4, [-2, 2]),
       onFrame: (f, s) => {
         const v = s.movement.velocity;
-        rows[f] = { z: s.movement.location.z, vz: v.z, h: Math.hypot(v.x, v.y) };
+        rows[f] = {
+          z: s.movement.location.z,
+          vz: v.z,
+          h: Math.hypot(v.x, v.y),
+        };
       },
     });
   };
@@ -118,7 +122,9 @@ describe("the game's fall from the roof (HUD readouts)", () => {
   it('Siren-13-1: a free fall from vertical 0 at 1131 with 282 km/h horizontal (rms < 1.5 km/h, 1040-1425)', () => {
     // Fits the climb before the HUD's gap too (312 at 1041, 296 at 1083).
     const take = loadExactTake('MATCH-Terminus-repramp-Siren-13-1');
-    expect(rmsAgainst(take, freeFall(1131, 282, 1430), 1040, 1425)).toBeLessThan(1.5);
+    expect(
+      rmsAgainst(take, freeFall(1131, 282, 1430), 1040, 1425)
+    ).toBeLessThan(1.5);
   });
 
   it('Siren-13-1: an apex under the roof cannot reach the landing (about 1430), so the game hit the roof', () => {
