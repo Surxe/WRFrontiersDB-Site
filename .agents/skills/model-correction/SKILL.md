@@ -75,7 +75,8 @@ World matrices are three.js `Matrix4`s (column-major `elements`; the position is
 `new Euler().setFromRotationMatrix(m, 'ZYX')` (x = roll, y = pitch, z = yaw, in
 radians).
 
-`npx tsc --noEmit` must stay clean; also run `npm run build`.
+`npm run check` (the type check; not a bare `tsc --noEmit`, which also checks
+`tests/`) must stay clean; also run `npm run build`.
 
 ## Correction mechanisms (symptom -> cause -> where)
 
@@ -154,7 +155,7 @@ radians).
 
 ## After a fix
 
-`npx tsc --noEmit` + `npm run build` + `npm run vitest` (tests/robot checks
+`npm run check` + `npm run build` + `npm run vitest` (tests/robot checks
 placement and areas against the real data), then verify the affected preset(s) on
 `/models`. Add new one-off corrections to the config tables in
 `src/utils/constants.ts`

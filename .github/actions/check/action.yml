@@ -1,5 +1,5 @@
 name: Lint and format check
-description: Run eslint, the style lint, and the prettier format check
+description: Run eslint, the style lint, the prettier format check, and the type check
 
 runs:
   using: composite
@@ -15,3 +15,7 @@ runs:
     - name: Run format check
       shell: bash
       run: npm run format:check
+
+    - name: Run type check (astro check, tests excluded)
+      shell: bash
+      run: npm run check

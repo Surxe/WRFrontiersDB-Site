@@ -58,8 +58,14 @@ checkout (see [.agents/README.md](.agents/README.md)).
 | `npm run lint`         | ESLint                                      |
 | `npm run lint:styles`  | Design-system style lint                    |
 | `npm run format:check` | Prettier check (`format:fix` to apply)      |
+| `npm run check`        | Type check (`astro check`, tests excluded)  |
 | `npm run vitest`       | Run all non-heavy tests                     |
 | `npm run vitest:heavy` | Run all tests, including heavy ones (POSIX) |
+
+CI runs `lint`, `lint:styles`, `format:check`, `check` and `vitest`; run the same
+before pushing. For types use `npm run check`, not a bare `astro check` or
+`tsc --noEmit`: those also check `tests/`, whose type errors are accepted (vitest
+does not type-check). `tsconfig.check.json` holds the gate's config.
 
 Deployment targets are described in [BUILD.md](BUILD.md).
 

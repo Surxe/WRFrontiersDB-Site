@@ -1,7 +1,6 @@
 ---
 import type { ModuleCategory, Module } from '../../types/module';
 import Breadcrumb from '../../components/Breadcrumb.astro';
-import Icon from '../../components/Icon.astro';
 import LocalizedText from '../../components/LocalizedText.astro';
 import ObjectPageScripts from '../../components/ObjectPageScripts.astro';
 import ParseObjectPage from '../../components/ParseObjectPage.astro';
@@ -43,7 +42,6 @@ const categoryModules = Object.values(modules).filter(
 <ParseObjectPage
   title={defaultName}
   description={`View details for module category ${defaultName} from War Robots Frontiers`}
-  headerImage={moduleCategory.image_path}
   type="article"
 >
   <LocalizedText
@@ -59,11 +57,6 @@ const categoryModules = Object.values(modules).filter(
     id="module-category-name"
     tag="h1"
     localizationKey={moduleCategory.name}
-  />
-
-  <Icon
-    iconPath={moduleCategory.inventory_icon_path}
-    altText={`${defaultName} icon`}
   />
 
   {

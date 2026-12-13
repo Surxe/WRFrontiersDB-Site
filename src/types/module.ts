@@ -96,7 +96,7 @@ export interface ModuleCategory extends ParseObject {
   tag_color?: string;
   tag_background_color?: string;
   icon_path: string;
-  description: string;
+  description: LocalizationKey;
 }
 
 export interface ModuleType extends ParseObject {
