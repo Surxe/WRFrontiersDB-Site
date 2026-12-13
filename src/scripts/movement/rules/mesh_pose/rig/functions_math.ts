@@ -371,6 +371,13 @@ export const MATH_FUNCTIONS: FunctionTable = {
     if (typeof a === 'object') throw new Error('CoreEquals: unsupported type');
     return a === b;
   }),
+  // The Values pins, one operand each, then the Array it makes
+  // (CR_Mercury_Chassis: its pistons' bone keys).
+  DISPATCH_RigVMDispatch_ArrayMake: (operands) => {
+    const values = operands.slice(0, -1);
+    const array = operands[operands.length - 1];
+    return () => array.set(values.map((v) => v.get()));
+  },
   DISPATCH_RigVMDispatch_ArrayGetNum: unary((a: unknown[]) => a.length),
   DISPATCH_RigVMDispatch_ArrayGetAtIndex:
     ([array, index, result]) =>

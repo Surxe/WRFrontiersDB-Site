@@ -1,6 +1,6 @@
 /**
  * Every chassis drives on every map (MVP session 6b, `npm run
- * vitest:heavy`): each of the 38 two-legged chassis, with its model's mesh
+ * vitest:heavy`): each of the 39 two-legged chassis, with its model's mesh
  * pose, 10 s on each map's default mode from its first spawn (turning,
  * jumping, dashing), without falling out of the world; and every spawn pin
  * of every mode lands walking. drive_maps.ts is the quick per-map version.

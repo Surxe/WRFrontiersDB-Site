@@ -197,7 +197,7 @@ exported tuning, every value not established listed as a known gap.
   `scripts/movement/import_traces.ts`) replayed under the tolerance
   classes; every map's export loads and a capsule lands on it (skipped
   when the data has no collision export). `chassis_all.ts` loads and
-  drives each of the 38 chassis (model, pivot, hitboxes, every level);
+  drives each of the 39 chassis (model, pivot, hitboxes, every level);
   `drive_maps.ts` is a 10 s smoke run per map with every spawn pin;
   `drive_all.heavy.ts` (`npm run vitest:heavy`) drives every chassis on
   every map.

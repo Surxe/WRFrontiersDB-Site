@@ -119,7 +119,7 @@ function flight(holdTicks: number, options: RobotOptions = {}, chassis = LOKI) {
 describe('Jump Jet data (Ability.json, findings step 5 table)', () => {
   it('every two-legged chassis has the same Jump Jet, Demeter its own Fly curve', () => {
     const chassis = twoLeggedChassis();
-    expect(chassis).toHaveLength(38);
+    expect(chassis).toHaveLength(39);
     for (const id of chassis) {
       const j = parseJetpack(
         readTable('Ability'),

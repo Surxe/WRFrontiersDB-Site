@@ -31,7 +31,7 @@ export interface DataVector {
 }
 
 /** `USSimpleFloatChannelModifier` on the movement component's
- * `MaxSpeedChannel`. Only `Add` is in the data (all 38 chassis). */
+ * `MaxSpeedChannel`. Only `Add` is in the data (all 39 chassis). */
 export interface FloatChannelModifier {
   value: number;
   type: 'Add';

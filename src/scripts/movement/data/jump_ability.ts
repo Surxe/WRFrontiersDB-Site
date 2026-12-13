@@ -9,7 +9,7 @@
  *
  * Cooked data omits a field that equals the C++ default, so an absent field
  * is the `USJetpackAbility` constructor's value (`0x14530da60`, findings step
- * 5), listed in `defaulted`. The 38 two-legged chassis carry every field.
+ * 5), listed in `defaulted`. The 39 two-legged chassis carry every field.
  *
  * The chassis lists its abilities in `CharacterModule.json`
  * `abilities_refs`; the Jump Jet is the one with `JumpTime`, a

@@ -56,8 +56,8 @@ function stand(
 }
 
 describe('every rig against UE 5.4.4', () => {
-  it('covers the 38 two-legged chassis with 33 rigs', () => {
-    expect(chassis).toHaveLength(38);
+  it('covers the 39 two-legged chassis with 33 rigs', () => {
+    expect(chassis).toHaveLength(39);
     expect(Object.keys(uePoses).sort()).toEqual(
       byRig.map((c) => c.rigId).sort()
     );

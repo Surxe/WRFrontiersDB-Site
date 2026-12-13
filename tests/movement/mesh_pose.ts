@@ -638,7 +638,7 @@ describe('the pivot and the chassis animation values (data)', () => {
 
   it('has values for every two-legged chassis and fails loudly for others', () => {
     const twoLegged = twoLeggedChassis(readTable('CharacterModule'));
-    expect(twoLegged.length).toBe(38);
+    expect(twoLegged.length).toBe(39);
     for (const id of twoLegged) expect(() => chassisAnim(id)).not.toThrow();
     expect(() => chassisAnim('BP_Module_Kernel_Chassis.0')).toThrow(
       /two-legged/

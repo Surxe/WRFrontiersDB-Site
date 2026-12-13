@@ -1,5 +1,5 @@
 /**
- * Data layer, every drivable chassis (MVP session 6b): the 38 two-legged
+ * Data layer, every drivable chassis (MVP session 6b): the 39 two-legged
  * chassis come from CharacterModule.json (Kernel excluded by name), the
  * `chassis=` and `level=` values resolve or fail loudly, and each chassis
  * loads everything drive mode needs (movement type, per-level stats, Jump
@@ -29,8 +29,8 @@ const modules = readTable('Module');
 const chassis = twoLeggedChassis(characterModules);
 
 describe('the drivable chassis list', () => {
-  it('is the 38 two-legged chassis, Kernel excluded', () => {
-    expect(chassis).toHaveLength(38);
+  it('is the 39 two-legged chassis, Kernel excluded', () => {
+    expect(chassis).toHaveLength(39);
     expect(chassis).toContain('BP_Module_Loki_Chassis.0');
     expect(chassis).toContain('BP_Module_RelicTyr_Chassis.0');
     expect(chassis).not.toContain('BP_Module_Kernel_Chassis.0');
@@ -60,7 +60,7 @@ describe('the drivable chassis list', () => {
       /not in the MVP.*four-legged/
     );
     expect(() => resolveChassis(characterModules, 'Nope')).toThrow(
-      /no such two-legged chassis \(38: Alpha, Angler/
+      /no such two-legged chassis \(39: Alpha, Angler/
     );
   });
 

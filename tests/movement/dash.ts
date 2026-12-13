@@ -125,7 +125,7 @@ function twoLeggedChassis(): string[] {
 describe('dash data (Ability.json, merged actions; findings step 6)', () => {
   it('every two-legged chassis has a dash with 8 actions and the C++ defaults it omits', () => {
     const chassis = twoLeggedChassis();
-    expect(chassis).toHaveLength(38);
+    expect(chassis).toHaveLength(39);
     for (const id of chassis) {
       const d = parseDash(
         readTable('Ability'),
